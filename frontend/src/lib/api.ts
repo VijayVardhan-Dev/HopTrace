@@ -1,0 +1,69 @@
+import type {
+  HealthResponse,
+  StubResponse,
+  TraceDetailResponse,
+  TraceListResponse,
+} from "../types/hoptrace";
+
+const API_BASE = "/api";
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly detail: unknown;
+
+  constructor(status: number, message: string, detail?: unknown) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.detail = detail;
+  }
+}
+
+async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`${API_BASE}${path}`, {
+    headers: {
+      "Content-Type": "application/json",
+      ...init?.headers,
+    },
+    ...init,
+  });
+
+  if (!response.ok) {
+    let detail: unknown;
+    try {
+      const body = (await response.json()) as { detail?: unknown };
+      detail = body.detail ?? body;
+    } catch {
+      detail = await response.text().catch(() => undefined);
+    }
+    throw new ApiError(
+      response.status,
+      `API request failed (${response.status}) for ${path}`,
+      detail
+    );
+  }
+
+  return (await response.json()) as T;
+}
+
+export function getHealth(): Promise<HealthResponse> {
+  return requestJson<HealthResponse>("/health");
+}
+
+export function simulatePayments(): Promise<StubResponse> {
+  return requestJson<StubResponse>("/simulate", { method: "POST" });
+}
+
+export function analyzeTraces(): Promise<StubResponse> {
+  return requestJson<StubResponse>("/analyze", { method: "POST" });
+}
+
+export function listTraces(): Promise<TraceListResponse> {
+  return requestJson<TraceListResponse>("/traces");
+}
+
+export function getTraceDetail(traceId: string): Promise<TraceDetailResponse> {
+  return requestJson<TraceDetailResponse>(
+    `/traces/${encodeURIComponent(traceId)}`
+  );
+}
