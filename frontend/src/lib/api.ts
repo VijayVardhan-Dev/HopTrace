@@ -1,4 +1,5 @@
 import type {
+  AlertsResponse,
   AnalyzeResponse,
   BenchmarkReport,
   HealthResponse,
@@ -69,6 +70,10 @@ export function analyzeTraces(): Promise<AnalyzeResponse> {
 
 export function listTraces(): Promise<TraceListResponse> {
   return requestJson<TraceListResponse>("/traces");
+}
+
+export function listAlerts(): Promise<AlertsResponse> {
+  return requestJson<AlertsResponse>("/alerts");
 }
 
 export function getTraceDetail(traceId: string): Promise<TraceDetailResponse> {

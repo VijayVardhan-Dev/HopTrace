@@ -111,3 +111,27 @@ class GroundTruthLabel(BaseModel):
     true_root_hop: TrueRootHop
     scenario_name: str = Field(min_length=1)
     payment_id: str | None = None
+
+
+SpikeHop = Literal[
+    "checkout", "payment_gateway", "fraud_engine", "bank_api", "uncertain"
+]
+SpikeSeverity = Literal["warning", "critical"]
+
+
+class SpikeAlert(BaseModel):
+    """Time-windowed failure spike alert raised from analyzed traces."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    alert_id: str = Field(min_length=1)
+    window_start_utc: str = Field(min_length=1)
+    window_end_utc: str = Field(min_length=1)
+    dominant_hop: SpikeHop
+    failure_count: int = Field(ge=1)
+    total_in_window: int = Field(ge=1)
+    failure_rate: float = Field(ge=0.0, le=1.0)
+    detection_lag_sec: float = Field(ge=0.0)
+    severity: SpikeSeverity
+    summary: str = Field(min_length=1)
+    affected_trace_ids: list[str] = Field(default_factory=list)

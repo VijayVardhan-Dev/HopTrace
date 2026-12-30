@@ -2,8 +2,14 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Activity, ArrowRight, Loader2, Sparkles } from "lucide-react";
 import { AnalyticsCharts } from "./components/AnalyticsCharts";
 import { BenchmarkModal } from "./components/BenchmarkModal";
+import {
+  DemoPresetsBar,
+  type DemoPreset,
+  type DemoPresetId,
+} from "./components/DemoPresetsBar";
 import { Header, type HealthState } from "./components/Header";
 import { KpiStrip } from "./components/KpiStrip";
+import { SpikeAlertBanner } from "./components/SpikeAlertBanner";
 import { TraceInspector } from "./components/TraceInspector";
 import { TraceTable, type TraceFilterTab } from "./components/TraceTable";
 import {
@@ -17,6 +23,7 @@ import { HOP_LABELS, HOP_ORDER } from "./lib/format";
 import type {
   AttributionHop,
   ScenarioPreset,
+  SpikeAlert,
   TraceDetailResponse,
   TraceListResponse,
 } from "./types/hoptrace";
@@ -36,6 +43,13 @@ function App() {
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedHopFilter, setSelectedHopFilter] =
     useState<AttributionHop | null>(null);
+  const [activeSpikeIds, setActiveSpikeIds] = useState<Set<string> | null>(
+    null
+  );
+  const [activeSpikeLabel, setActiveSpikeLabel] = useState<string | null>(null);
+  const [dismissedAlertIds, setDismissedAlertIds] = useState<Set<string>>(
+    () => new Set()
+  );
 
   // Inspector drawer
   const [selectedTraceId, setSelectedTraceId] = useState<string | null>(null);
@@ -47,6 +61,14 @@ function App() {
 
   // Benchmark modal
   const [benchmarkOpen, setBenchmarkOpen] = useState<boolean>(false);
+
+  // Judge demo presets
+  const [activePresetId, setActivePresetId] = useState<DemoPresetId | null>(
+    null
+  );
+  const [runningPresetId, setRunningPresetId] = useState<DemoPresetId | null>(
+    null
+  );
 
   const refreshAll = useCallback(async () => {
     try {
@@ -77,10 +99,15 @@ function App() {
 
   const handleRunAndAnalyze = useCallback(async () => {
     setIsRunning(true);
+    setActivePresetId(null);
+    setRunningPresetId(null);
     setErrorBanner(null);
     setSelectedTraceId(null);
     setTraceDetail(null);
     setSelectedHopFilter(null);
+    setActiveSpikeIds(null);
+    setActiveSpikeLabel(null);
+    setDismissedAlertIds(new Set());
     try {
       await simulatePayments({
         mode: "realistic",
@@ -119,10 +146,110 @@ function App() {
     }
   }, []);
 
+  const handleSelectDemoPreset = useCallback(
+    async (preset: DemoPreset) => {
+      setIsRunning(true);
+      setRunningPresetId(preset.id);
+      setActivePresetId(preset.id);
+      setScenario(preset.scenario);
+      setMissingIdRate(preset.missingIdRate);
+      setErrorBanner(null);
+      setSelectedTraceId(null);
+      setTraceDetail(null);
+      setSelectedHopFilter(null);
+      setActiveSpikeIds(null);
+      setActiveSpikeLabel(null);
+      setSearchQuery("");
+      setDismissedAlertIds(new Set());
+
+      try {
+        await simulatePayments({
+          mode: "realistic",
+          scenario: preset.scenario,
+          num_payments: 120,
+          missing_id_rate: preset.missingIdRate,
+          seed: preset.seed,
+          reset: true,
+        });
+        await analyzeTraces();
+        const updated = await listTraces();
+        setData(updated);
+        setHealth("connected");
+
+        if (preset.id === "bank_timeout_spike") {
+          setActiveTab("all");
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        } else if (preset.id === "missing_id_cascade") {
+          setActiveTab("fuzzy");
+          const fuzzyTrace = updated.traces.find(
+            (t) => t.link_method === "fuzzy" || t.link_method === "mixed"
+          );
+          if (fuzzyTrace) {
+            void openTrace(fuzzyTrace.trace_id);
+          }
+        } else if (preset.id === "fraud_false_positive") {
+          setActiveTab("failed");
+          setSelectedHopFilter("fraud_engine");
+          const fraudTrace = updated.traces.find(
+            (t) => t.root_hop === "fraud_engine"
+          );
+          if (fraudTrace) {
+            void openTrace(fraudTrace.trace_id);
+          }
+        } else if (preset.id === "honest_uncertainty") {
+          setActiveTab("uncertain");
+          const uncertainTrace = updated.traces.find(
+            (t) => t.root_hop === "uncertain"
+          );
+          if (uncertainTrace) {
+            void openTrace(uncertainTrace.trace_id);
+          }
+        }
+      } catch (err) {
+        setErrorBanner(
+          err instanceof Error
+            ? err.message
+            : "Failed to run judge demo preset."
+        );
+      } finally {
+        setIsRunning(false);
+        setRunningPresetId(null);
+      }
+    },
+    [openTrace]
+  );
+
+  const handleInspectSpike = useCallback((alert: SpikeAlert) => {
+    setActiveTab("all");
+    setSelectedHopFilter(null);
+    setSearchQuery("");
+    setActiveSpikeIds(new Set(alert.affected_trace_ids));
+    setActiveSpikeLabel(
+      `Spike: ${HOP_LABELS[alert.dominant_hop]} (${alert.affected_trace_ids.length})`
+    );
+  }, []);
+
+  const handleDismissAlert = useCallback((alertId: string) => {
+    setDismissedAlertIds((prev) => {
+      const next = new Set(prev);
+      next.add(alertId);
+      return next;
+    });
+  }, []);
+
+  const visibleAlerts = useMemo(
+    () =>
+      (data?.alerts ?? []).filter((a) => !dismissedAlertIds.has(a.alert_id)),
+    [data, dismissedAlertIds]
+  );
+
   const filteredTraces = useMemo(() => {
     const traces = data?.traces ?? [];
     const q = searchQuery.trim().toLowerCase();
     return traces.filter((trace) => {
+      if (activeSpikeIds && !activeSpikeIds.has(trace.trace_id)) {
+        return false;
+      }
       if (selectedHopFilter && trace.root_hop !== selectedHopFilter) {
         return false;
       }
@@ -148,7 +275,7 @@ function App() {
       }
       return true;
     });
-  }, [data, activeTab, searchQuery, selectedHopFilter]);
+  }, [data, activeTab, searchQuery, selectedHopFilter, activeSpikeIds]);
 
   // Keyboard navigation: ArrowDown / ArrowUp / Escape
   useEffect(() => {
@@ -208,7 +335,14 @@ function App() {
         onOpenBenchmark={() => setBenchmarkOpen(true)}
       />
 
-      <main className="mx-auto max-w-7xl space-y-6 px-6 py-8">
+      <main className="mx-auto max-w-7xl space-y-6 px-6 py-6">
+        <DemoPresetsBar
+          activePresetId={activePresetId}
+          runningPresetId={runningPresetId}
+          disabled={isRunning}
+          onSelectPreset={(preset) => void handleSelectDemoPreset(preset)}
+        />
+
         {errorBanner && (
           <div className="rounded-2xl border border-[#C92A2A]/20 bg-[#FDECEC] px-5 py-3 text-[13px] text-[#C92A2A]">
             {errorBanner}
@@ -270,6 +404,12 @@ function App() {
           </section>
         ) : (
           <>
+            <SpikeAlertBanner
+              alerts={visibleAlerts}
+              onInspectSpike={handleInspectSpike}
+              onDismiss={handleDismissAlert}
+            />
+
             <KpiStrip kpis={data!.kpis} />
 
             <AnalyticsCharts
@@ -284,10 +424,15 @@ function App() {
               activeTab={activeTab}
               searchQuery={searchQuery}
               selectedHopFilter={selectedHopFilter}
+              spikeFilterLabel={activeSpikeLabel}
               selectedTraceId={selectedTraceId}
               onTabChange={setActiveTab}
               onSearchChange={setSearchQuery}
               onClearHopFilter={() => setSelectedHopFilter(null)}
+              onClearSpikeFilter={() => {
+                setActiveSpikeIds(null);
+                setActiveSpikeLabel(null);
+              }}
               onSelectTrace={(id) => void openTrace(id)}
             />
           </>

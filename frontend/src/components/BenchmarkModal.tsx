@@ -167,6 +167,20 @@ export function BenchmarkModal({
                     </tr>
                     <tr>
                       <td className="px-4 py-3.5 font-medium text-[#1D1D1F]">
+                        Resolved Coverage (Honest Uncertainty)
+                      </td>
+                      <td className="px-4 py-3.5 text-right tabular-nums text-[#1D1D1F]">
+                        {formatPercent(report.resolved_rate, 1)} resolved ·{" "}
+                        <span className="text-[#9A6700]">
+                          {report.uncertain_count} uncertain
+                        </span>
+                      </td>
+                      <td className="px-4 py-3.5 text-right tabular-nums text-[#6E6E73]">
+                        Guesses on dropped logs
+                      </td>
+                    </tr>
+                    <tr>
+                      <td className="px-4 py-3.5 font-medium text-[#1D1D1F]">
                         Fuzzy-Recovered / Missing-ID Breaks
                       </td>
                       <td className="px-4 py-3.5 text-right tabular-nums text-[#1D1D1F]">

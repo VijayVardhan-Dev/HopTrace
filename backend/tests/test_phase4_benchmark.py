@@ -30,6 +30,7 @@ def test_run_benchmark_outperforms_manual_baseline_with_assumptions() -> None:
         "root_hop_accuracy",
         "linking_precision",
         "uncertain_count",
+        "resolved_rate",
         "median_triage_time_ms",
         "manual_baseline_accuracy",
         "manual_estimated_triage_sec",
@@ -43,6 +44,7 @@ def test_run_benchmark_outperforms_manual_baseline_with_assumptions() -> None:
     # HopTrace beats manual baseline on both accuracy and triage speed (< 30s)
     assert report["root_hop_accuracy"] > report["manual_baseline_accuracy"]
     assert report["linking_precision"] >= 0.95
+    assert 0.0 < report["resolved_rate"] <= 1.0
     assert (report["median_triage_time_ms"] / 1000.0) < 30.0
     assert report["manual_estimated_triage_sec"] > 10.0
     assert report["speedup_ratio"] > 100.0
@@ -101,6 +103,8 @@ def test_benchmark_and_enriched_traces_endpoints(
         assert "timeline_buckets" in payload
         assert payload["total"] == 60
         assert "fuzzy_recovered_count" in payload["kpis"]
+        assert "resolved_rate" in payload["kpis"]
+        assert 0.0 < payload["kpis"]["resolved_rate"] <= 1.0
         assert len(payload["hop_breakdown"]) == 5
         assert len(payload["timeline_buckets"]) >= 1
 

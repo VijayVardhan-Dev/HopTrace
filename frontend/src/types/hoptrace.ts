@@ -95,6 +95,7 @@ export interface AnalyzeResponse {
   healthy_traces: number;
   uncertain_count: number;
   uncertain_traces: number;
+  resolved_rate: number | null;
   fuzzy_recovered_count: number;
   linking_precision: number | null;
   root_hop_accuracy: number | null;
@@ -107,6 +108,7 @@ export interface TraceKPIs {
   failed_traces: number;
   healthy_traces: number;
   uncertain_traces: number;
+  resolved_rate: number | null;
   fuzzy_recovered_count: number;
   linking_precision: number | null;
   root_hop_accuracy: number | null;
@@ -151,10 +153,32 @@ export interface TraceSummaryItem {
   events: NormalizedEvent[];
 }
 
+export type SpikeSeverity = "warning" | "critical";
+
+export interface SpikeAlert {
+  alert_id: string;
+  window_start_utc: string;
+  window_end_utc: string;
+  dominant_hop: AttributionHop;
+  failure_count: number;
+  total_in_window: number;
+  failure_rate: number;
+  detection_lag_sec: number;
+  severity: SpikeSeverity;
+  summary: string;
+  affected_trace_ids: string[];
+}
+
+export interface AlertsResponse {
+  alerts: SpikeAlert[];
+  total: number;
+}
+
 export interface TraceListResponse {
   kpis: TraceKPIs;
   hop_breakdown: HopBreakdownItem[];
   timeline_buckets: TimelineBucket[];
+  alerts: SpikeAlert[];
   traces: TraceSummaryItem[];
   total: number;
 }
@@ -183,6 +207,7 @@ export interface BenchmarkReport {
     linking_precision: number;
     fuzzy_recovered_count: number;
     uncertain_count: number;
+    resolved_rate: number;
     median_triage_time_ms: number;
   };
   manual_baseline: {
@@ -197,6 +222,7 @@ export interface BenchmarkReport {
   root_hop_accuracy: number;
   linking_precision: number;
   uncertain_count: number;
+  resolved_rate: number;
   median_triage_time_ms: number;
   manual_baseline_accuracy: number;
   manual_estimated_triage_sec: number;

@@ -21,10 +21,12 @@ interface TraceTableProps {
   activeTab: TraceFilterTab;
   searchQuery: string;
   selectedHopFilter: AttributionHop | null;
+  spikeFilterLabel: string | null;
   selectedTraceId: string | null;
   onTabChange: (tab: TraceFilterTab) => void;
   onSearchChange: (query: string) => void;
   onClearHopFilter: () => void;
+  onClearSpikeFilter: () => void;
   onSelectTrace: (traceId: string) => void;
 }
 
@@ -41,10 +43,12 @@ export function TraceTable({
   activeTab,
   searchQuery,
   selectedHopFilter,
+  spikeFilterLabel,
   selectedTraceId,
   onTabChange,
   onSearchChange,
   onClearHopFilter,
+  onClearSpikeFilter,
   onSelectTrace,
 }: TraceTableProps) {
   return (
@@ -79,6 +83,17 @@ export function TraceTable({
               className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[#EBF3FE] px-3 py-1 text-[12px] font-medium text-[#0071E3] transition hover:bg-[#dcebff]"
             >
               Hop: {HOP_LABELS[selectedHopFilter]}
+              <X className="h-3 w-3" />
+            </button>
+          )}
+
+          {spikeFilterLabel && (
+            <button
+              type="button"
+              onClick={onClearSpikeFilter}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[#FDECEC] px-3 py-1 text-[12px] font-medium text-[#C92A2A] transition hover:bg-[#fadada]"
+            >
+              {spikeFilterLabel}
               <X className="h-3 w-3" />
             </button>
           )}

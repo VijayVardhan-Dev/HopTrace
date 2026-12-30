@@ -11,6 +11,12 @@ export function KpiStrip({ kpis }: KpiStripProps) {
     kpis.total_traces > 0 ? kpis.failed_traces / kpis.total_traces : 0;
   const accuracyMet =
     kpis.root_hop_accuracy !== null && kpis.root_hop_accuracy >= 0.85;
+  const resolvedPct =
+    kpis.resolved_rate !== null ? formatPercent(kpis.resolved_rate, 1) : "—";
+  const uncertainPct =
+    kpis.resolved_rate !== null
+      ? formatPercent(Math.max(0, 1 - kpis.resolved_rate), 1)
+      : "—";
 
   return (
     <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -45,15 +51,18 @@ export function KpiStrip({ kpis }: KpiStripProps) {
             {formatPercent(kpis.root_hop_accuracy, 1)}
           </span>
         </div>
-        <div className="mt-3">
+        <div className="mt-3 flex flex-wrap items-center gap-1.5">
           {accuracyMet ? (
             <span className="inline-flex items-center gap-1 rounded-full bg-[#EBF7EE] px-2.5 py-0.5 text-[11px] font-medium text-[#1D7A3A]">
               <CheckCircle2 className="h-3 w-3" />
-              Target ≥ 85% met
+              Target ≥ 85%
             </span>
           ) : (
             <span className="text-[12px] text-[#6E6E73]">Target ≥ 85%</span>
           )}
+          <span className="tabular-nums text-[11px] text-[#6E6E73]">
+            {resolvedPct} resolved · {uncertainPct} uncertain
+          </span>
         </div>
       </div>
 

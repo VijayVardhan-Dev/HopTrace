@@ -1,0 +1,543 @@
+{
+  "seeds": [
+    101,
+    202,
+    303,
+    404,
+    505,
+    606,
+    707,
+    808,
+    909,
+    1010
+  ],
+  "num_payments_per_run": 120,
+  "overall_targets_met": true,
+  "overall_max_spike_lag_sec": 52.95,
+  "groups": [
+    {
+      "scenario": "mixed",
+      "missing_id_rate": 0.2,
+      "num_seeds": 10,
+      "root_hop_accuracy": {
+        "min": 1.0,
+        "mean": 1.0,
+        "max": 1.0
+      },
+      "linking_precision": {
+        "min": 1.0,
+        "mean": 1.0,
+        "max": 1.0
+      },
+      "median_triage_time_ms": {
+        "min": 0.0293,
+        "mean": 0.0472,
+        "max": 0.0601
+      },
+      "max_spike_detection_lag_sec": null,
+      "targets_met": {
+        "root_hop_accuracy_ge_0_85": true,
+        "linking_precision_ge_0_95": true,
+        "median_triage_lt_30000_ms": true,
+        "spike_lag_lt_120_s": null
+      },
+      "per_seed": [
+        {
+          "seed": 101,
+          "root_hop_accuracy": 1.0,
+          "linking_precision": 1.0,
+          "median_triage_time_ms": 0.0333,
+          "fuzzy_recovered_count": 27,
+          "uncertain_count": 7,
+          "bank_spike_alerts": null,
+          "max_spike_detection_lag_sec": null
+        },
+        {
+          "seed": 202,
+          "root_hop_accuracy": 1.0,
+          "linking_precision": 1.0,
+          "median_triage_time_ms": 0.0429,
+          "fuzzy_recovered_count": 12,
+          "uncertain_count": 7,
+          "bank_spike_alerts": null,
+          "max_spike_detection_lag_sec": null
+        },
+        {
+          "seed": 303,
+          "root_hop_accuracy": 1.0,
+          "linking_precision": 1.0,
+          "median_triage_time_ms": 0.0482,
+          "fuzzy_recovered_count": 20,
+          "uncertain_count": 7,
+          "bank_spike_alerts": null,
+          "max_spike_detection_lag_sec": null
+        },
+        {
+          "seed": 404,
+          "root_hop_accuracy": 1.0,
+          "linking_precision": 1.0,
+          "median_triage_time_ms": 0.0548,
+          "fuzzy_recovered_count": 25,
+          "uncertain_count": 7,
+          "bank_spike_alerts": null,
+          "max_spike_detection_lag_sec": null
+        },
+        {
+          "seed": 505,
+          "root_hop_accuracy": 1.0,
+          "linking_precision": 1.0,
+          "median_triage_time_ms": 0.047,
+          "fuzzy_recovered_count": 13,
+          "uncertain_count": 7,
+          "bank_spike_alerts": null,
+          "max_spike_detection_lag_sec": null
+        },
+        {
+          "seed": 606,
+          "root_hop_accuracy": 1.0,
+          "linking_precision": 1.0,
+          "median_triage_time_ms": 0.0578,
+          "fuzzy_recovered_count": 17,
+          "uncertain_count": 7,
+          "bank_spike_alerts": null,
+          "max_spike_detection_lag_sec": null
+        },
+        {
+          "seed": 707,
+          "root_hop_accuracy": 1.0,
+          "linking_precision": 1.0,
+          "median_triage_time_ms": 0.0515,
+          "fuzzy_recovered_count": 24,
+          "uncertain_count": 7,
+          "bank_spike_alerts": null,
+          "max_spike_detection_lag_sec": null
+        },
+        {
+          "seed": 808,
+          "root_hop_accuracy": 1.0,
+          "linking_precision": 1.0,
+          "median_triage_time_ms": 0.0293,
+          "fuzzy_recovered_count": 26,
+          "uncertain_count": 7,
+          "bank_spike_alerts": null,
+          "max_spike_detection_lag_sec": null
+        },
+        {
+          "seed": 909,
+          "root_hop_accuracy": 1.0,
+          "linking_precision": 1.0,
+          "median_triage_time_ms": 0.0601,
+          "fuzzy_recovered_count": 25,
+          "uncertain_count": 7,
+          "bank_spike_alerts": null,
+          "max_spike_detection_lag_sec": null
+        },
+        {
+          "seed": 1010,
+          "root_hop_accuracy": 1.0,
+          "linking_precision": 1.0,
+          "median_triage_time_ms": 0.0475,
+          "fuzzy_recovered_count": 28,
+          "uncertain_count": 7,
+          "bank_spike_alerts": null,
+          "max_spike_detection_lag_sec": null
+        }
+      ]
+    },
+    {
+      "scenario": "mixed",
+      "missing_id_rate": 0.35,
+      "num_seeds": 10,
+      "root_hop_accuracy": {
+        "min": 1.0,
+        "mean": 1.0,
+        "max": 1.0
+      },
+      "linking_precision": {
+        "min": 1.0,
+        "mean": 1.0,
+        "max": 1.0
+      },
+      "median_triage_time_ms": {
+        "min": 0.0273,
+        "mean": 0.0418,
+        "max": 0.0565
+      },
+      "max_spike_detection_lag_sec": null,
+      "targets_met": {
+        "root_hop_accuracy_ge_0_85": true,
+        "linking_precision_ge_0_95": true,
+        "median_triage_lt_30000_ms": true,
+        "spike_lag_lt_120_s": null
+      },
+      "per_seed": [
+        {
+          "seed": 101,
+          "root_hop_accuracy": 1.0,
+          "linking_precision": 1.0,
+          "median_triage_time_ms": 0.0446,
+          "fuzzy_recovered_count": 38,
+          "uncertain_count": 7,
+          "bank_spike_alerts": null,
+          "max_spike_detection_lag_sec": null
+        },
+        {
+          "seed": 202,
+          "root_hop_accuracy": 1.0,
+          "linking_precision": 1.0,
+          "median_triage_time_ms": 0.0565,
+          "fuzzy_recovered_count": 39,
+          "uncertain_count": 7,
+          "bank_spike_alerts": null,
+          "max_spike_detection_lag_sec": null
+        },
+        {
+          "seed": 303,
+          "root_hop_accuracy": 1.0,
+          "linking_precision": 1.0,
+          "median_triage_time_ms": 0.0312,
+          "fuzzy_recovered_count": 34,
+          "uncertain_count": 7,
+          "bank_spike_alerts": null,
+          "max_spike_detection_lag_sec": null
+        },
+        {
+          "seed": 404,
+          "root_hop_accuracy": 1.0,
+          "linking_precision": 1.0,
+          "median_triage_time_ms": 0.0316,
+          "fuzzy_recovered_count": 43,
+          "uncertain_count": 7,
+          "bank_spike_alerts": null,
+          "max_spike_detection_lag_sec": null
+        },
+        {
+          "seed": 505,
+          "root_hop_accuracy": 1.0,
+          "linking_precision": 1.0,
+          "median_triage_time_ms": 0.0396,
+          "fuzzy_recovered_count": 35,
+          "uncertain_count": 7,
+          "bank_spike_alerts": null,
+          "max_spike_detection_lag_sec": null
+        },
+        {
+          "seed": 606,
+          "root_hop_accuracy": 1.0,
+          "linking_precision": 1.0,
+          "median_triage_time_ms": 0.056,
+          "fuzzy_recovered_count": 36,
+          "uncertain_count": 7,
+          "bank_spike_alerts": null,
+          "max_spike_detection_lag_sec": null
+        },
+        {
+          "seed": 707,
+          "root_hop_accuracy": 1.0,
+          "linking_precision": 1.0,
+          "median_triage_time_ms": 0.0517,
+          "fuzzy_recovered_count": 41,
+          "uncertain_count": 7,
+          "bank_spike_alerts": null,
+          "max_spike_detection_lag_sec": null
+        },
+        {
+          "seed": 808,
+          "root_hop_accuracy": 1.0,
+          "linking_precision": 1.0,
+          "median_triage_time_ms": 0.0455,
+          "fuzzy_recovered_count": 42,
+          "uncertain_count": 7,
+          "bank_spike_alerts": null,
+          "max_spike_detection_lag_sec": null
+        },
+        {
+          "seed": 909,
+          "root_hop_accuracy": 1.0,
+          "linking_precision": 1.0,
+          "median_triage_time_ms": 0.0341,
+          "fuzzy_recovered_count": 32,
+          "uncertain_count": 7,
+          "bank_spike_alerts": null,
+          "max_spike_detection_lag_sec": null
+        },
+        {
+          "seed": 1010,
+          "root_hop_accuracy": 1.0,
+          "linking_precision": 1.0,
+          "median_triage_time_ms": 0.0273,
+          "fuzzy_recovered_count": 36,
+          "uncertain_count": 7,
+          "bank_spike_alerts": null,
+          "max_spike_detection_lag_sec": null
+        }
+      ]
+    },
+    {
+      "scenario": "bank_timeout_spike",
+      "missing_id_rate": 0.2,
+      "num_seeds": 10,
+      "root_hop_accuracy": {
+        "min": 1.0,
+        "mean": 1.0,
+        "max": 1.0
+      },
+      "linking_precision": {
+        "min": 1.0,
+        "mean": 1.0,
+        "max": 1.0
+      },
+      "median_triage_time_ms": {
+        "min": 0.0416,
+        "mean": 0.0527,
+        "max": 0.0684
+      },
+      "max_spike_detection_lag_sec": {
+        "min": 26.51,
+        "mean": 35.951,
+        "max": 52.95
+      },
+      "targets_met": {
+        "root_hop_accuracy_ge_0_85": true,
+        "linking_precision_ge_0_95": true,
+        "median_triage_lt_30000_ms": true,
+        "spike_lag_lt_120_s": true
+      },
+      "per_seed": [
+        {
+          "seed": 101,
+          "root_hop_accuracy": 1.0,
+          "linking_precision": 1.0,
+          "median_triage_time_ms": 0.0475,
+          "fuzzy_recovered_count": 38,
+          "uncertain_count": 12,
+          "bank_spike_alerts": 7,
+          "max_spike_detection_lag_sec": 37.37
+        },
+        {
+          "seed": 202,
+          "root_hop_accuracy": 1.0,
+          "linking_precision": 1.0,
+          "median_triage_time_ms": 0.0667,
+          "fuzzy_recovered_count": 13,
+          "uncertain_count": 12,
+          "bank_spike_alerts": 4,
+          "max_spike_detection_lag_sec": 26.51
+        },
+        {
+          "seed": 303,
+          "root_hop_accuracy": 1.0,
+          "linking_precision": 1.0,
+          "median_triage_time_ms": 0.0459,
+          "fuzzy_recovered_count": 22,
+          "uncertain_count": 12,
+          "bank_spike_alerts": 4,
+          "max_spike_detection_lag_sec": 29.3
+        },
+        {
+          "seed": 404,
+          "root_hop_accuracy": 1.0,
+          "linking_precision": 1.0,
+          "median_triage_time_ms": 0.0456,
+          "fuzzy_recovered_count": 30,
+          "uncertain_count": 12,
+          "bank_spike_alerts": 3,
+          "max_spike_detection_lag_sec": 27.92
+        },
+        {
+          "seed": 505,
+          "root_hop_accuracy": 1.0,
+          "linking_precision": 1.0,
+          "median_triage_time_ms": 0.0445,
+          "fuzzy_recovered_count": 25,
+          "uncertain_count": 12,
+          "bank_spike_alerts": 5,
+          "max_spike_detection_lag_sec": 29.95
+        },
+        {
+          "seed": 606,
+          "root_hop_accuracy": 1.0,
+          "linking_precision": 1.0,
+          "median_triage_time_ms": 0.0684,
+          "fuzzy_recovered_count": 24,
+          "uncertain_count": 12,
+          "bank_spike_alerts": 4,
+          "max_spike_detection_lag_sec": 40.22
+        },
+        {
+          "seed": 707,
+          "root_hop_accuracy": 1.0,
+          "linking_precision": 1.0,
+          "median_triage_time_ms": 0.0416,
+          "fuzzy_recovered_count": 22,
+          "uncertain_count": 12,
+          "bank_spike_alerts": 6,
+          "max_spike_detection_lag_sec": 37.18
+        },
+        {
+          "seed": 808,
+          "root_hop_accuracy": 1.0,
+          "linking_precision": 1.0,
+          "median_triage_time_ms": 0.051,
+          "fuzzy_recovered_count": 24,
+          "uncertain_count": 12,
+          "bank_spike_alerts": 4,
+          "max_spike_detection_lag_sec": 38.1
+        },
+        {
+          "seed": 909,
+          "root_hop_accuracy": 1.0,
+          "linking_precision": 1.0,
+          "median_triage_time_ms": 0.0482,
+          "fuzzy_recovered_count": 20,
+          "uncertain_count": 12,
+          "bank_spike_alerts": 6,
+          "max_spike_detection_lag_sec": 52.95
+        },
+        {
+          "seed": 1010,
+          "root_hop_accuracy": 1.0,
+          "linking_precision": 1.0,
+          "median_triage_time_ms": 0.0671,
+          "fuzzy_recovered_count": 19,
+          "uncertain_count": 12,
+          "bank_spike_alerts": 4,
+          "max_spike_detection_lag_sec": 40.01
+        }
+      ]
+    },
+    {
+      "scenario": "bank_timeout_spike",
+      "missing_id_rate": 0.35,
+      "num_seeds": 10,
+      "root_hop_accuracy": {
+        "min": 1.0,
+        "mean": 1.0,
+        "max": 1.0
+      },
+      "linking_precision": {
+        "min": 1.0,
+        "mean": 1.0,
+        "max": 1.0
+      },
+      "median_triage_time_ms": {
+        "min": 0.0374,
+        "mean": 0.0475,
+        "max": 0.0655
+      },
+      "max_spike_detection_lag_sec": {
+        "min": 26.66,
+        "mean": 37.114,
+        "max": 52.95
+      },
+      "targets_met": {
+        "root_hop_accuracy_ge_0_85": true,
+        "linking_precision_ge_0_95": true,
+        "median_triage_lt_30000_ms": true,
+        "spike_lag_lt_120_s": true
+      },
+      "per_seed": [
+        {
+          "seed": 101,
+          "root_hop_accuracy": 1.0,
+          "linking_precision": 1.0,
+          "median_triage_time_ms": 0.0479,
+          "fuzzy_recovered_count": 50,
+          "uncertain_count": 12,
+          "bank_spike_alerts": 7,
+          "max_spike_detection_lag_sec": 37.37
+        },
+        {
+          "seed": 202,
+          "root_hop_accuracy": 1.0,
+          "linking_precision": 1.0,
+          "median_triage_time_ms": 0.057,
+          "fuzzy_recovered_count": 34,
+          "uncertain_count": 12,
+          "bank_spike_alerts": 4,
+          "max_spike_detection_lag_sec": 26.66
+        },
+        {
+          "seed": 303,
+          "root_hop_accuracy": 1.0,
+          "linking_precision": 1.0,
+          "median_triage_time_ms": 0.0389,
+          "fuzzy_recovered_count": 40,
+          "uncertain_count": 12,
+          "bank_spike_alerts": 5,
+          "max_spike_detection_lag_sec": 30.4
+        },
+        {
+          "seed": 404,
+          "root_hop_accuracy": 1.0,
+          "linking_precision": 1.0,
+          "median_triage_time_ms": 0.0447,
+          "fuzzy_recovered_count": 42,
+          "uncertain_count": 12,
+          "bank_spike_alerts": 3,
+          "max_spike_detection_lag_sec": 27.92
+        },
+        {
+          "seed": 505,
+          "root_hop_accuracy": 1.0,
+          "linking_precision": 1.0,
+          "median_triage_time_ms": 0.0374,
+          "fuzzy_recovered_count": 45,
+          "uncertain_count": 12,
+          "bank_spike_alerts": 5,
+          "max_spike_detection_lag_sec": 29.95
+        },
+        {
+          "seed": 606,
+          "root_hop_accuracy": 1.0,
+          "linking_precision": 1.0,
+          "median_triage_time_ms": 0.0497,
+          "fuzzy_recovered_count": 34,
+          "uncertain_count": 12,
+          "bank_spike_alerts": 4,
+          "max_spike_detection_lag_sec": 40.22
+        },
+        {
+          "seed": 707,
+          "root_hop_accuracy": 1.0,
+          "linking_precision": 1.0,
+          "median_triage_time_ms": 0.0434,
+          "fuzzy_recovered_count": 45,
+          "uncertain_count": 12,
+          "bank_spike_alerts": 6,
+          "max_spike_detection_lag_sec": 36.46
+        },
+        {
+          "seed": 808,
+          "root_hop_accuracy": 1.0,
+          "linking_precision": 1.0,
+          "median_triage_time_ms": 0.0452,
+          "fuzzy_recovered_count": 45,
+          "uncertain_count": 12,
+          "bank_spike_alerts": 4,
+          "max_spike_detection_lag_sec": 41.77
+        },
+        {
+          "seed": 909,
+          "root_hop_accuracy": 1.0,
+          "linking_precision": 1.0,
+          "median_triage_time_ms": 0.0655,
+          "fuzzy_recovered_count": 42,
+          "uncertain_count": 12,
+          "bank_spike_alerts": 6,
+          "max_spike_detection_lag_sec": 52.95
+        },
+        {
+          "seed": 1010,
+          "root_hop_accuracy": 1.0,
+          "linking_precision": 1.0,
+          "median_triage_time_ms": 0.0449,
+          "fuzzy_recovered_count": 27,
+          "uncertain_count": 12,
+          "bank_spike_alerts": 5,
+          "max_spike_detection_lag_sec": 47.44
+        }
+      ]
+    }
+  ]
+}

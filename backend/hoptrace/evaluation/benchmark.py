@@ -274,6 +274,13 @@ def run_benchmark(
         1 for t in traces if t.link_method in ("fuzzy", "mixed")
     )
     uncertain_count = sum(1 for v in verdicts if v.root_hop == "uncertain")
+    resolved_verdicts_count = sum(1 for v in verdicts if v.root_hop in HOP_ORDER)
+    resolved_denom = resolved_verdicts_count + uncertain_count
+    resolved_rate = (
+        round(resolved_verdicts_count / resolved_denom, 4)
+        if resolved_denom > 0
+        else 1.0
+    )
     median_triage_time_ms = (
         round(statistics.median(v.triage_time_ms for v in verdicts), 4)
         if verdicts
@@ -356,6 +363,7 @@ def run_benchmark(
             "linking_precision": linking_precision,
             "fuzzy_recovered_count": fuzzy_recovered_count,
             "uncertain_count": uncertain_count,
+            "resolved_rate": resolved_rate,
             "median_triage_time_ms": median_triage_time_ms,
         },
         "manual_baseline": {
@@ -371,6 +379,7 @@ def run_benchmark(
         "root_hop_accuracy": root_hop_accuracy,
         "linking_precision": linking_precision,
         "uncertain_count": uncertain_count,
+        "resolved_rate": resolved_rate,
         "median_triage_time_ms": median_triage_time_ms,
         "manual_baseline_accuracy": manual_baseline_accuracy,
         "manual_estimated_triage_sec": manual_estimated_triage_sec,

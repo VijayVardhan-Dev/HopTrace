@@ -34,6 +34,7 @@ from hoptrace.db import (
 )
 from hoptrace.engine.fault_detector import detect_root_hop
 from hoptrace.engine.linker import link_events
+from hoptrace.engine.spike_detector import detect_failure_spikes
 from hoptrace.engine.timeline import build_timeline, detect_clock_skew
 from hoptrace.evaluation.benchmark import run_benchmark
 from hoptrace.schemas import (
@@ -45,6 +46,7 @@ from hoptrace.schemas import (
     LinkMethod,
     NormalizedEvent,
     RootHop,
+    SpikeAlert,
 )
 from hoptrace.simulator.cleaner import clean_and_normalize
 from hoptrace.simulator.generator import (
@@ -85,6 +87,7 @@ class AnalyzeResponse(BaseModel):
     healthy_traces: int
     uncertain_count: int
     uncertain_traces: int
+    resolved_rate: float | None = None
     fuzzy_recovered_count: int
     linking_precision: float | None = None
     root_hop_accuracy: float | None = None
@@ -97,6 +100,7 @@ class TraceKPIs(BaseModel):
     failed_traces: int
     healthy_traces: int
     uncertain_traces: int
+    resolved_rate: float | None = None
     fuzzy_recovered_count: int
     linking_precision: float | None = None
     root_hop_accuracy: float | None = None
@@ -143,7 +147,13 @@ class TraceListResponse(BaseModel):
     kpis: TraceKPIs
     hop_breakdown: list[HopBreakdownItem]
     timeline_buckets: list[TimelineBucket]
+    alerts: list[SpikeAlert]
     traces: list[TraceSummaryItem]
+    total: int
+
+
+class AlertsResponse(BaseModel):
+    alerts: list[SpikeAlert]
     total: int
 
 
@@ -216,6 +226,12 @@ def _compute_kpis(
     failed_traces = sum(1 for v in verdicts if v.root_hop in HOP_ORDER)
     healthy_traces = sum(1 for v in verdicts if v.root_hop == "none")
     uncertain_traces = sum(1 for v in verdicts if v.root_hop == "uncertain")
+    non_healthy_total = failed_traces + uncertain_traces
+    resolved_rate = (
+        round(failed_traces / non_healthy_total, 4)
+        if non_healthy_total > 0
+        else (1.0 if len(verdicts) > 0 else None)
+    )
     fuzzy_recovered_count = sum(
         1 for t in traces if t.link_method in ("fuzzy", "mixed")
     )
@@ -231,6 +247,7 @@ def _compute_kpis(
         failed_traces=failed_traces,
         healthy_traces=healthy_traces,
         uncertain_traces=uncertain_traces,
+        resolved_rate=resolved_rate,
         fuzzy_recovered_count=fuzzy_recovered_count,
         linking_precision=linking_precision,
         root_hop_accuracy=accuracy,
@@ -421,6 +438,7 @@ def analyze_traces() -> AnalyzeResponse:
         healthy_traces=kpis.healthy_traces,
         uncertain_count=kpis.uncertain_traces,
         uncertain_traces=kpis.uncertain_traces,
+        resolved_rate=kpis.resolved_rate,
         fuzzy_recovered_count=kpis.fuzzy_recovered_count,
         linking_precision=kpis.linking_precision,
         root_hop_accuracy=kpis.root_hop_accuracy,
@@ -429,14 +447,24 @@ def analyze_traces() -> AnalyzeResponse:
     )
 
 
+@app.get("/api/alerts", response_model=AlertsResponse, tags=["evaluation"])
+def list_alerts() -> AlertsResponse:
+    """Return active failure spike alerts computed from analyzed traces."""
+    traces = [build_timeline(t) for t in get_linked_traces()]
+    verdicts = get_fault_verdicts()
+    alerts = detect_failure_spikes(traces, verdicts)
+    return AlertsResponse(alerts=alerts, total=len(alerts))
+
+
 @app.get("/api/traces", response_model=TraceListResponse, tags=["traces"])
 def list_traces() -> TraceListResponse:
-    """Return KPIs, hop breakdown, timeline buckets, and enriched trace summaries."""
+    """Return KPIs, hop breakdown, timeline buckets, alerts, and trace summaries."""
     traces = [build_timeline(t) for t in get_linked_traces()]
     verdicts = get_fault_verdicts()
     verdicts_by_id = {v.trace_id: v for v in verdicts}
     labels_by_id = {lbl.trace_id: lbl for lbl in get_ground_truth_labels()}
     event_truth = get_event_ground_truth()
+    alerts = detect_failure_spikes(traces, verdicts)
 
     items: list[TraceSummaryItem] = []
     for trace in traces:
@@ -475,6 +503,7 @@ def list_traces() -> TraceListResponse:
         kpis=kpis,
         hop_breakdown=_build_hop_breakdown(verdicts),
         timeline_buckets=_build_timeline_buckets(items),
+        alerts=alerts,
         traces=items,
         total=len(items),
     )
