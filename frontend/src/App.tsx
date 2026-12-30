@@ -215,7 +215,7 @@ function App() {
         setData(updated);
         setHealth("connected");
 
-        if (preset.id === "bank_timeout_spike") {
+        if (preset.id === "real_world" || preset.id === "bank_timeout_spike") {
           setActiveTab("all");
           window.scrollTo({ top: 0, behavior: "smooth" });
         } else if (preset.id === "missing_id_cascade") {
@@ -430,7 +430,7 @@ function App() {
               </h1>
 
               <p className="ht-hero-copy m3e-body-lg">
-                Simulate multi-hop payments with missing IDs, skew, and retries.
+                Track payments across all 4 steps — even with missing IDs, clock drift, and retries.
               </p>
 
               <div className="ht-hero-flow">

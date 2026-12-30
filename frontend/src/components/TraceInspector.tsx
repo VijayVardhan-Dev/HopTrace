@@ -2,6 +2,8 @@ import { useEffect, useRef } from "react";
 import {
   HOP_LABELS,
   HOP_ORDER,
+  HOP_SHORT_LABELS,
+  LINK_LABELS,
   formatCurrency,
   formatMs,
   formatPercent,
@@ -28,11 +30,67 @@ interface TraceInspectorProps {
 }
 
 const CORR_KEYS: readonly { key: keyof CorrelationIds; label: string }[] = [
-  { key: "order_id", label: "order_id" },
-  { key: "gateway_txn_id", label: "gateway_txn_id" },
-  { key: "fraud_ref_id", label: "fraud_ref_id" },
-  { key: "bank_rrn", label: "bank_rrn" },
+  { key: "order_id", label: "Order ID" },
+  { key: "gateway_txn_id", label: "Gateway ID" },
+  { key: "fraud_ref_id", label: "Fraud ID" },
+  { key: "bank_rrn", label: "Bank Ref" },
 ];
+
+type BridgeKind = "exact" | "fuzzy" | "missing";
+
+function getBridgeBetween(
+  fromHop: HopName,
+  toHop: HopName,
+  eventsByHop: Map<HopName, NormalizedEvent[]>
+): { kind: BridgeKind; label: string } {
+  const fromEvents = eventsByHop.get(fromHop) ?? [];
+  const toEvents = eventsByHop.get(toHop) ?? [];
+  if (fromEvents.length === 0 || toEvents.length === 0) {
+    return { kind: "missing", label: "No log" };
+  }
+  const bridgeKeys: readonly (keyof CorrelationIds)[] =
+    fromHop === "checkout" && toHop === "payment_gateway"
+      ? ["order_id"]
+      : ["gateway_txn_id"];
+
+  for (const key of bridgeKeys) {
+    const left = new Set(
+      fromEvents
+        .map((e) => e.correlation_ids[key])
+        .filter((v): v is string => Boolean(v))
+    );
+    const right = new Set(
+      toEvents
+        .map((e) => e.correlation_ids[key])
+        .filter((v): v is string => Boolean(v))
+    );
+    for (const v of left) {
+      if (right.has(v)) {
+        return {
+          kind: "exact",
+          label: key === "order_id" ? "Order ID" : "Gateway ID",
+        };
+      }
+    }
+  }
+  return { kind: "fuzzy", label: "Auto-matched" };
+}
+
+function formatCustomerRef(raw: string): string {
+  const parts = raw.split("|").map((p) => {
+    const idx = p.indexOf(":");
+    return idx >= 0 ? p.slice(idx + 1) : p;
+  });
+  return parts.filter(Boolean).join(" · ");
+}
+
+function expectedBridgeKey(hop: HopName): { key: keyof CorrelationIds; label: string } | null {
+  if (hop === "payment_gateway") return { key: "order_id", label: "Order ID" };
+  if (hop === "fraud_engine" || hop === "bank_api") {
+    return { key: "gateway_txn_id", label: "Gateway ID" };
+  }
+  return null;
+}
 
 type MdDialogEl = HTMLElement & {
   open: boolean;
@@ -125,15 +183,16 @@ export function TraceInspector({
       ref={dialogRef}
       className="ht-side-sheet"
       noFocusTrap
-      aria-label={traceId ? `Trace inspector for ${traceId}` : "Trace inspector"}
+      aria-label={traceId ? `Payment details for ${traceId}` : "Payment details"}
     >
       <div slot="headline" className="ht-dialog-headline">
         <div>
           <div className="ht-cell-inline" style={{ flexWrap: "wrap" }}>
-            <span className="m3e-title-lg ht-mono">{traceId ?? "Trace"}</span>
+            <span className="m3e-title-lg ht-mono">{traceId ?? "Payment"}</span>
             {detail && (
               <span className="ht-pill ht-pill--primary m3e-label-sm">
-                {detail.link_method} · {formatPercent(detail.link_confidence, 0)}
+                {LINK_LABELS[detail.link_method]} ·{" "}
+                {formatPercent(detail.link_confidence, 0)}
               </span>
             )}
           </div>
@@ -148,7 +207,7 @@ export function TraceInspector({
         <md-gb-icon-button
           color="tonal"
           size="sm"
-          aria-label="Close trace inspector"
+          aria-label="Close payment details"
           onClick={closeSheet}
         >
           <md-gb-icon>close</md-gb-icon>
@@ -158,8 +217,8 @@ export function TraceInspector({
       <div slot="content" className="ht-dialog-content">
         {loading ? (
           <div className="ht-dialog-loading m3e-body-md">
-            <ExpressiveLoadingIndicator size={56} label="Loading trace timeline" />
-            <span>Loading trace timeline…</span>
+            <ExpressiveLoadingIndicator size={56} label="Loading payment steps" />
+            <span>Loading payment steps…</span>
           </div>
         ) : error ? (
           <md-gb-card color="filled" className="ht-error-card" role="alert">
@@ -173,7 +232,7 @@ export function TraceInspector({
             <md-gb-card
               color="filled"
               className={verdictCardClass}
-              aria-label="Verdict summary"
+              aria-label="Likely cause"
             >
               <div className="ht-verdict-inner">
                 <div className="ht-verdict-head">
@@ -192,7 +251,7 @@ export function TraceInspector({
                       </md-gb-icon>
                     </ExpressiveShapeBadge>
                     <div>
-                      <p className="m3e-label-md">Attributed root hop</p>
+                      <p className="m3e-label-md">Likely cause</p>
                       <h3 className="m3e-headline-sm">
                         {verdict ? HOP_LABELS[verdict.root_hop] : "Pending"}
                       </h3>
@@ -200,7 +259,7 @@ export function TraceInspector({
                   </div>
                   {verdict && (
                     <span className="ht-pill ht-pill--surface m3e-label-md ht-tabular">
-                      {formatPercent(verdict.confidence, 0)} conf
+                      {formatPercent(verdict.confidence, 0)} sure
                     </span>
                   )}
                 </div>
@@ -211,13 +270,13 @@ export function TraceInspector({
                       value={verdict.confidence}
                       tone={verdictTone}
                       height={10}
-                      label="Verdict confidence"
+                      label="Confidence"
                     />
                     <p className="m3e-body-md">{verdict.reason}</p>
-                    <p className="m3e-body-sm ht-tabular">
-                      Triaged in {formatMs(verdict.triage_time_ms)}
+                    <p className="m3e-body-sm ht-tabular" style={{ opacity: 0.8 }}>
+                      Checked in {formatMs(verdict.triage_time_ms)}
                       {detail.ground_truth
-                        ? ` · Scenario: ${detail.ground_truth.scenario_name}`
+                        ? ` · Case: ${detail.ground_truth.scenario_name.replace(/_/g, " ")}`
                         : ""}
                     </p>
                   </>
@@ -225,11 +284,90 @@ export function TraceInspector({
               </div>
             </md-gb-card>
 
+            {/* Minimal Material 3 Linking Strip */}
             <section
               className="ht-waterfall-section"
-              aria-label="4-Hop Chronological Waterfall"
+              aria-label="How the steps are linked"
             >
-              <h3 className="m3e-title-md">4-hop chronological waterfall</h3>
+              <div className="ht-flow-map-head">
+                <h3 className="m3e-title-md">How steps linked</h3>
+                <span className="m3e-label-sm ht-cell-muted">
+                  {detail.link_method === "exact"
+                    ? "All connected via shared IDs"
+                    : `Auto-matched using amount, merchant & time (${formatPercent(detail.link_confidence, 0)} sure)`}
+                </span>
+              </div>
+
+              <div className="ht-flow-map" role="list">
+                {HOP_ORDER.map((hop, idx) => {
+                  const hopEvents = eventsByHop.get(hop) ?? [];
+                  const lastEvent = hopEvents[hopEvents.length - 1];
+                  const isMissing = hopEvents.length === 0;
+                  const isRoot = verdict?.root_hop === hop;
+                  const nodeState = isRoot
+                    ? "root"
+                    : isMissing
+                      ? "missing"
+                      : lastEvent?.status === "timeout"
+                        ? "warning"
+                        : lastEvent?.status === "failed"
+                          ? "failed"
+                          : "ok";
+                  const nextHop = idx < HOP_ORDER.length - 1 ? HOP_ORDER[idx + 1] : null;
+                  const bridge = nextHop
+                    ? getBridgeBetween(hop, nextHop, eventsByHop)
+                    : null;
+
+                  return (
+                    <div key={hop} className="ht-flow-slot" role="listitem">
+                      <div className="ht-flow-node" data-state={nodeState}>
+                        <md-gb-icon
+                          className="m3e-icon-filled"
+                          style={{ "--md-icon-size": "16px" } as React.CSSProperties}
+                        >
+                          {nodeState === "root"
+                            ? "error"
+                            : nodeState === "missing"
+                              ? "remove"
+                              : nodeState === "warning"
+                                ? "schedule"
+                                : nodeState === "failed"
+                                  ? "close"
+                                  : "check_circle"}
+                        </md-gb-icon>
+                        <span className="m3e-label-sm">
+                          {HOP_SHORT_LABELS[hop]}
+                        </span>
+                      </div>
+
+                      {bridge && (
+                        <div
+                          className="ht-flow-connector"
+                          data-kind={bridge.kind}
+                          title={bridge.label}
+                          aria-label={`Link to ${HOP_SHORT_LABELS[nextHop!]}: ${bridge.label}`}
+                        >
+                          <span className="ht-flow-line" />
+                          <span className="ht-flow-link-dot m3e-label-sm">
+                            {bridge.kind === "fuzzy"
+                              ? "auto"
+                              : bridge.kind === "missing"
+                                ? "—"
+                                : "ID"}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+
+            <section
+              className="ht-waterfall-section"
+              aria-label="Payment journey"
+            >
+              <h3 className="m3e-title-md">Payment journey</h3>
 
               <div className="ht-waterfall-section" style={{ gap: "6px" }}>
                 {HOP_ORDER.map((hop, hopIdx) => {
@@ -242,27 +380,27 @@ export function TraceInspector({
                       <md-gb-card
                         key={hop}
                         color="filled"
-                        className="ht-hop-step"
+                        className="ht-hop-step ht-hop-step--empty"
                       >
                         <div className="ht-hop-step-inner">
                           <div className="ht-hop-step-head">
                             <div className="ht-cell-inline">
                               <span className="ht-step-num ht-step-num--empty m3e-label-md">
-                                —
+                                {hopIdx + 1}
                               </span>
                               <strong className="m3e-title-sm">
                                 {HOP_LABELS[hop]}
                               </strong>
                             </div>
                             <span className="ht-pill ht-pill--neutral m3e-label-sm">
-                              Missing / unlinked
+                              Not recorded
                             </span>
                           </div>
                           <p
                             className="ht-cell-muted m3e-body-sm"
                             style={{ margin: 0 }}
                           >
-                            Not executed or log missing / unlinked
+                            Step didn’t run or its log wasn’t received.
                           </p>
                         </div>
                       </md-gb-card>
@@ -273,6 +411,13 @@ export function TraceInspector({
                     const isRetry = hopEvents.length > 1;
                     const isRootCard =
                       isRootHop && idx === hopEvents.length - 1;
+                    const bridgeReq = expectedBridgeKey(hop);
+                    const bridgeMissing =
+                      bridgeReq !== null && !ev.correlation_ids[bridgeReq.key];
+                    const presentIds = CORR_KEYS.filter(
+                      ({ key }) => Boolean(ev.correlation_ids[key])
+                    );
+
                     return (
                       <md-gb-card
                         key={ev.event_id}
@@ -298,7 +443,7 @@ export function TraceInspector({
                               </strong>
                               {isRootCard && (
                                 <span className="ht-pill ht-pill--surface m3e-label-sm">
-                                  Root Hop
+                                  Cause
                                 </span>
                               )}
                               {isRetry && (
@@ -310,7 +455,7 @@ export function TraceInspector({
                                   >
                                     refresh
                                   </md-gb-icon>
-                                  Attempt {idx + 1}
+                                  Retry {idx + 1}
                                 </span>
                               )}
                               {hasSkew && idx === 0 && (
@@ -323,7 +468,7 @@ export function TraceInspector({
                                   >
                                     schedule
                                   </md-gb-icon>
-                                  Clock Skew Detected
+                                  Time drift
                                 </span>
                               )}
                             </div>
@@ -353,7 +498,7 @@ export function TraceInspector({
                             <ExpressiveWavyProgress
                               value={Math.min(1, ev.latency_ms / maxLatency)}
                               tone={isRootCard ? "error" : "primary"}
-                              height={10}
+                              height={8}
                               label={`${HOP_LABELS[hop]} latency`}
                             />
                             <span className="m3e-label-sm ht-mono">
@@ -361,31 +506,33 @@ export function TraceInspector({
                             </span>
                           </div>
 
-                          <p
-                            className="m3e-body-sm ht-mono"
-                            style={{ margin: 0, opacity: 0.72 }}
-                          >
-                            {ev.masked_customer_ref}
-                          </p>
+                          <div className="ht-id-chips" aria-label="Shared IDs">
+                            {presentIds.map(({ key, label }) => (
+                              <span
+                                key={key}
+                                className="ht-id-chip m3e-label-sm"
+                                title={`${label}: ${ev.correlation_ids[key]}`}
+                              >
+                                <span className="ht-id-chip-key">{label}</span>
+                                <span className="ht-mono">
+                                  {ev.correlation_ids[key]}
+                                </span>
+                              </span>
+                            ))}
+                            {bridgeMissing && bridgeReq && (
+                              <span className="ht-id-chip ht-id-chip--missing m3e-label-sm">
+                                {bridgeReq.label} missing
+                              </span>
+                            )}
+                          </div>
 
-                          <dl className="ht-corr-grid m3e-body-sm">
-                            {CORR_KEYS.map(({ key, label }) => {
-                              const val = ev.correlation_ids[key];
-                              return (
-                                <div key={key} className="ht-corr-item">
-                                  <dt className="ht-mono">{label}:</dt>
-                                  <dd
-                                    className={
-                                      val ? "ht-mono" : "ht-corr-missing"
-                                    }
-                                    title={val ?? "missing"}
-                                  >
-                                    {val ?? "missing"}
-                                  </dd>
-                                </div>
-                              );
-                            })}
-                          </dl>
+                          <p
+                            className="m3e-body-sm"
+                            style={{ margin: 0, opacity: 0.65 }}
+                            title={ev.masked_customer_ref}
+                          >
+                            {formatCustomerRef(ev.masked_customer_ref)}
+                          </p>
                         </div>
                       </md-gb-card>
                     );
@@ -397,11 +544,9 @@ export function TraceInspector({
             {verdict && verdict.evidence.length > 0 && (
               <section
                 className="ht-waterfall-section"
-                aria-label="Evidence and correlation clues"
+                aria-label="Why we chose this"
               >
-                <h3 className="m3e-title-md">
-                  Evidence &amp; correlation clues
-                </h3>
+                <h3 className="m3e-title-md">Why we chose this</h3>
                 <md-gb-list segmented className="ht-waterfall-list">
                   {verdict.evidence.map((item, i) => (
                     <md-gb-list-item key={`${i}-${item}`} non-interactive>

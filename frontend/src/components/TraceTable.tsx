@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import {
   HOP_LABELS,
+  LINK_LABELS,
   formatCurrency,
   formatMs,
   formatPercent,
@@ -31,8 +32,8 @@ interface TraceTableProps {
 const FILTER_TABS: readonly { value: TraceFilterTab; label: string }[] = [
   { value: "all", label: "All" },
   { value: "failed", label: "Failed" },
-  { value: "uncertain", label: "Uncertain" },
-  { value: "fuzzy", label: "Fuzzy" },
+  { value: "uncertain", label: "Unsure" },
+  { value: "fuzzy", label: "Auto-matched" },
   { value: "healthy", label: "Healthy" },
 ];
 
@@ -123,7 +124,7 @@ export function TraceTable({
               size="xs"
               onClick={onClearHopFilter}
             >
-              <span>Hop: {HOP_LABELS[selectedHopFilter]}</span>
+              <span>Step: {HOP_LABELS[selectedHopFilter]}</span>
               <md-gb-icon
                 style={{ "--md-icon-size": "16px" } as React.CSSProperties}
               >
@@ -154,8 +155,8 @@ export function TraceTable({
             className="ht-search-field"
             type="search"
             value={searchQuery}
-            placeholder="Search trace or merchant"
-            aria-label="Search trace or merchant"
+            placeholder="Search payment or merchant"
+            aria-label="Search payment or merchant"
           >
             <md-icon slot="leading-icon">search</md-icon>
           </md-outlined-text-field>
@@ -166,19 +167,19 @@ export function TraceTable({
         <table className="ht-data-table">
           <thead>
             <tr className="m3e-label-md">
-              <th>Trace</th>
+              <th>Payment</th>
               <th>Merchant</th>
-              <th>Link</th>
-              <th>Root hop</th>
-              <th>Conf</th>
-              <th>Time</th>
+              <th>Matched by</th>
+              <th>Cause</th>
+              <th>Confidence</th>
+              <th>Speed</th>
             </tr>
           </thead>
           <tbody className="m3e-body-md">
             {traces.length === 0 ? (
               <tr>
                 <td colSpan={6} className="ht-table-empty m3e-body-lg">
-                  No traces match the current filter.
+                  No payments match the current filter.
                 </td>
               </tr>
             ) : (
@@ -199,7 +200,7 @@ export function TraceTable({
                         {trace.has_clock_skew && (
                           <span
                             className="ht-pill ht-pill--warning m3e-label-sm"
-                            title="Clock skew detected across hops"
+                            title="A step's timestamp arrived earlier than the step before it"
                           >
                             <md-gb-icon
                               className="m3e-icon-filled"
@@ -209,7 +210,7 @@ export function TraceTable({
                             >
                               schedule
                             </md-gb-icon>
-                            Skew
+                            Drift
                           </span>
                         )}
                       </div>
@@ -227,8 +228,9 @@ export function TraceTable({
                     <td>
                       <span
                         className={`${linkPillClass(trace.link_method)} m3e-label-md`}
+                        title={`${Math.round(trace.link_confidence * 100)}% match confidence`}
                       >
-                        {trace.link_method}
+                        {LINK_LABELS[trace.link_method]}
                       </span>
                     </td>
                     <td>

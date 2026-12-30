@@ -7,6 +7,7 @@ from the modeled Manual Log Search baseline assumptions.
 from __future__ import annotations
 
 import statistics
+import time
 from collections import defaultdict
 from itertools import combinations
 from typing import Any
@@ -261,12 +262,16 @@ def run_benchmark(
         seed=seed,
         scenario=scenario,
     )
-    events = clean_and_normalize(raw_logs)
-
     # --- 1. HopTrace Pipeline (Verified Runtime Measurements) ---
+    pipeline_started = time.perf_counter()
+    events = clean_and_normalize(raw_logs)
     traces = link_events(events)
     timelines = [build_timeline(t) for t in traces]
     verdicts = [detect_root_hop(t) for t in timelines]
+    pipeline_total_ms = (time.perf_counter() - pipeline_started) * 1000.0
+    pipeline_ms_per_trace = round(
+        pipeline_total_ms / max(num_payments, 1), 4
+    )
     verdicts_by_id = {v.trace_id: v for v in verdicts}
 
     linking_precision = _pairwise_linking_precision(traces, event_to_payment)
@@ -349,6 +354,12 @@ def run_benchmark(
         if manual_estimated_triage_sec > 0
         else 0.0
     )
+    pipeline_sec = max(pipeline_ms_per_trace / 1000.0, 1e-6)
+    end_to_end_speedup_ratio = (
+        round(manual_estimated_triage_sec / pipeline_sec, 1)
+        if manual_estimated_triage_sec > 0
+        else 0.0
+    )
 
     return {
         "scenario": scenario,
@@ -365,6 +376,7 @@ def run_benchmark(
             "uncertain_count": uncertain_count,
             "resolved_rate": resolved_rate,
             "median_triage_time_ms": median_triage_time_ms,
+            "pipeline_ms_per_trace": pipeline_ms_per_trace,
         },
         "manual_baseline": {
             "measurement_type": "modeled_estimate",
@@ -381,32 +393,29 @@ def run_benchmark(
         "uncertain_count": uncertain_count,
         "resolved_rate": resolved_rate,
         "median_triage_time_ms": median_triage_time_ms,
+        "pipeline_ms_per_trace": pipeline_ms_per_trace,
         "manual_baseline_accuracy": manual_baseline_accuracy,
         "manual_estimated_triage_sec": manual_estimated_triage_sec,
         "speedup_ratio": speedup_ratio,
+        "end_to_end_speedup_ratio": end_to_end_speedup_ratio,
         "assumptions": [
             (
-                "HopTrace metrics (root_hop_accuracy, linking_precision, "
-                "uncertain_count, median_triage_time_ms) are verified runtime "
-                "measurements executed on the generated batch."
+                "Automated accuracy, match rate, unsure count, and runtime speed "
+                "are measured live on the generated batch."
             ),
             (
-                "Manual Log Search accuracy is simulated deterministically using "
-                "exact-ID sequential queries (order_id -> gateway_txn_id -> "
-                "fraud_engine/bank_api) with no graph stitching or fuzzy matching."
+                "Pipeline time includes cleaning, matching, timeline ordering, and "
+                "cause detection per payment (in-memory, excluding network/database I/O)."
             ),
             (
-                f"Manual triage time is a modeled estimate: "
-                f"{MANUAL_BASE_QUERY_SEC:.0f}s per hop log table queried + "
-                f"{MANUAL_MISSING_ID_PENALTY_SEC:.0f}s penalty when a missing/mangled "
-                f"correlation ID forces manual timestamp/amount scanning + "
-                f"{MANUAL_CASCADING_CHECK_PENALTY_SEC:.0f}s when cascading upstream "
-                f"errors require extra inspection."
+                "Manual lookup is a modeled estimate: exact-ID search across each "
+                f"service ({MANUAL_BASE_QUERY_SEC:.0f}s per step) + "
+                f"{MANUAL_MISSING_ID_PENALTY_SEC:.0f}s when a shared ID is missing + "
+                f"{MANUAL_CASCADING_CHECK_PENALTY_SEC:.0f}s for knock-on error checks."
             ),
             (
-                "Manual baseline misattributes dropped-downstream gateway timeouts "
-                "to payment_gateway and retried bank cascades to upstream hops, "
-                "illustrating common on-call triage errors."
+                "Manual baseline models common human triage mistakes, such as blaming "
+                "the gateway when a downstream bank log is dropped or retried."
             ),
         ],
     }

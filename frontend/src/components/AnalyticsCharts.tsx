@@ -45,7 +45,7 @@ function TimelineTooltip({ active, payload }: CustomTooltipProps) {
         <strong className="ht-tabular">{d.failed}</strong>
       </div>
       <div className="ht-tooltip-row">
-        <span>Uncertain</span>
+        <span>Unsure</span>
         <strong className="ht-tabular">{d.uncertain}</strong>
       </div>
     </div>
@@ -122,11 +122,11 @@ export function AnalyticsCharts({
       <md-gb-card color="filled" className="ht-section-card ht-chart-card">
         <div className="ht-card-header">
           <div className="ht-chart-headline">
-            <span className="m3e-title-md">Timeline</span>
+            <span className="m3e-title-md">Issues over time</span>
             <div className="ht-chart-stat">
               <span className="m3e-display-sm ht-tabular">{totalIssues}</span>
               <span className="m3e-label-md ht-cell-muted">
-                issues · avg {avgIssues.toFixed(1)}/bucket
+                issues · avg {avgIssues.toFixed(1)}/window
               </span>
             </div>
           </div>
@@ -226,7 +226,7 @@ export function AnalyticsCharts({
 
       <md-gb-card color="filled" className="ht-section-card">
         <div className="ht-card-header">
-          <h2 className="m3e-title-md">Root hops</h2>
+          <h2 className="m3e-title-md">Where it broke</h2>
           {selectedHop && (
             <md-gb-button
               color="tonal"

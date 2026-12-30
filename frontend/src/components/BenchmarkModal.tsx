@@ -131,10 +131,18 @@ export function BenchmarkModal({
                   >
                     <md-gb-icon className="m3e-icon-filled">bolt</md-gb-icon>
                   </ExpressiveShapeBadge>
-                  <span>Estimated speedup vs. manual search</span>
+                  <div>
+                    <div>Estimated time saved per payment</div>
+                    <div className="m3e-body-sm" style={{ opacity: 0.78 }}>
+                      Manual lookup estimate vs. full in-memory check
+                    </div>
+                  </div>
                 </div>
-                <span className="m3e-display-sm ht-tabular">
-                  {report.speedup_ratio.toLocaleString()}×
+                <span className="m3e-headline-lg ht-tabular">
+                  ~{Math.round(report.manual_estimated_triage_sec)}s →{" "}
+                  {formatMs(
+                    report.pipeline_ms_per_trace ?? report.median_triage_time_ms
+                  )}
                 </span>
               </div>
             </md-gb-card>
@@ -145,12 +153,12 @@ export function BenchmarkModal({
                   <tr className="m3e-label-lg">
                     <th>Metric</th>
                     <th>HopTrace</th>
-                    <th>Manual</th>
+                    <th>Manual (est.)</th>
                   </tr>
                 </thead>
                 <tbody className="m3e-body-md">
                   <tr>
-                    <td>Root-hop accuracy</td>
+                    <td>Cause accuracy</td>
                     <td className="ht-tabular m3e-title-sm">
                       {formatPercent(report.root_hop_accuracy, 1)}
                     </td>
@@ -159,7 +167,7 @@ export function BenchmarkModal({
                     </td>
                   </tr>
                   <tr>
-                    <td>Linking precision / exact recall</td>
+                    <td>Log match rate</td>
                     <td className="ht-tabular m3e-title-sm">
                       {formatPercent(report.linking_precision, 1)}
                     </td>
@@ -171,31 +179,41 @@ export function BenchmarkModal({
                     </td>
                   </tr>
                   <tr>
-                    <td>Resolved coverage (honest uncertainty)</td>
+                    <td>Clear answers</td>
                     <td className="ht-tabular">
-                      {formatPercent(report.resolved_rate, 1)} resolved ·{" "}
+                      {formatPercent(report.resolved_rate, 1)} answered ·{" "}
                       <span className="ht-pill ht-pill--warning m3e-label-sm">
-                        {report.uncertain_count} uncertain
+                        {report.uncertain_count} unsure
                       </span>
                     </td>
-                    <td className="ht-cell-muted">Guesses on dropped logs</td>
+                    <td className="ht-cell-muted">Guesses on missing logs</td>
                   </tr>
                   <tr>
-                    <td>Median triage time</td>
+                    <td>Pipeline time / payment</td>
                     <td className="ht-mono ht-tabular m3e-title-sm">
-                      {formatMs(report.median_triage_time_ms)}
+                      {formatMs(
+                        report.pipeline_ms_per_trace ??
+                          report.median_triage_time_ms
+                      )}
                     </td>
                     <td className="ht-mono ht-tabular">
-                      {report.manual_estimated_triage_sec.toFixed(1)} s
+                      {report.manual_estimated_triage_sec.toFixed(0)} s
                     </td>
                   </tr>
                   <tr>
-                    <td>Fuzzy-recovered / missing-ID breaks</td>
+                    <td>Rule check only (CPU)</td>
+                    <td className="ht-mono ht-tabular">
+                      {formatMs(report.median_triage_time_ms)}
+                    </td>
+                    <td className="ht-cell-muted">—</td>
+                  </tr>
+                  <tr>
+                    <td>Auto-matched / broken chains</td>
                     <td className="ht-tabular">
-                      {report.hoptrace.fuzzy_recovered_count} recovered
+                      {report.hoptrace.fuzzy_recovered_count} matched
                     </td>
                     <td className="ht-tabular">
-                      {report.manual_baseline.missing_id_breaks} broken chains
+                      {report.manual_baseline.missing_id_breaks} broken IDs
                     </td>
                   </tr>
                 </tbody>
@@ -204,9 +222,9 @@ export function BenchmarkModal({
 
             <section
               className="ht-waterfall-section"
-              aria-label="Model Assumptions"
+              aria-label="How this is calculated"
             >
-              <h3 className="m3e-title-sm">Model assumptions</h3>
+              <h3 className="m3e-title-sm">How this is calculated</h3>
               <md-gb-list segmented className="ht-waterfall-list">
                 {report.assumptions.map((note, idx) => (
                   <md-gb-list-item key={idx} non-interactive>

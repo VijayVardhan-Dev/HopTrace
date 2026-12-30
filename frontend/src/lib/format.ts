@@ -1,5 +1,6 @@
 import type {
   HopName,
+  LinkMethod,
   RootHop,
   ScenarioPreset,
 } from "../types/hoptrace";
@@ -13,21 +14,35 @@ export const HOP_ORDER: readonly HopName[] = [
 
 export const HOP_LABELS: Record<RootHop, string> = {
   checkout: "Checkout",
-  payment_gateway: "Payment Gateway",
-  fraud_engine: "Fraud Engine",
-  bank_api: "Bank API",
+  payment_gateway: "Gateway",
+  fraud_engine: "Fraud Check",
+  bank_api: "Bank",
   none: "Healthy",
-  uncertain: "Uncertain",
+  uncertain: "Unsure",
+};
+
+export const HOP_SHORT_LABELS: Record<HopName, string> = {
+  checkout: "Checkout",
+  payment_gateway: "Gateway",
+  fraud_engine: "Fraud",
+  bank_api: "Bank",
+};
+
+export const LINK_LABELS: Record<LinkMethod, string> = {
+  exact: "Exact ID",
+  fuzzy: "Auto-matched",
+  mixed: "Hybrid",
 };
 
 export const SCENARIO_OPTIONS: readonly {
   value: ScenarioPreset;
   label: string;
 }[] = [
-  { value: "mixed", label: "Mixed Chaos" },
-  { value: "bank_timeout_spike", label: "Bank Timeout Spike" },
-  { value: "fraud_false_positive", label: "Fraud False Positive" },
-  { value: "missing_id_cascade", label: "Missing-ID Cascade" },
+  { value: "real_world", label: "Real World" },
+  { value: "mixed", label: "Mixed Traffic" },
+  { value: "bank_timeout_spike", label: "Bank Outage" },
+  { value: "fraud_false_positive", label: "Fraud Blocks" },
+  { value: "missing_id_cascade", label: "Missing IDs" },
 ];
 
 export function formatPercent(value: number | null | undefined, digits = 1): string {

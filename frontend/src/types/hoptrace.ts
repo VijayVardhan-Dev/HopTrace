@@ -13,6 +13,7 @@ export type RootHop = HopName | "none" | "uncertain";
 export type TrueRootHop = HopName | "none" | "uncertain";
 
 export type ScenarioPreset =
+  | "real_world"
   | "mixed"
   | "bank_timeout_spike"
   | "fraud_false_positive"
@@ -209,6 +210,7 @@ export interface BenchmarkReport {
     uncertain_count: number;
     resolved_rate: number;
     median_triage_time_ms: number;
+    pipeline_ms_per_trace?: number;
   };
   manual_baseline: {
     measurement_type: string;
@@ -224,8 +226,10 @@ export interface BenchmarkReport {
   uncertain_count: number;
   resolved_rate: number;
   median_triage_time_ms: number;
+  pipeline_ms_per_trace?: number;
   manual_baseline_accuracy: number;
   manual_estimated_triage_sec: number;
   speedup_ratio: number;
+  end_to_end_speedup_ratio?: number;
   assumptions: string[];
 }

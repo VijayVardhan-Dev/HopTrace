@@ -32,7 +32,7 @@ export function KpiStrip({ kpis }: KpiStripProps) {
               >
                 {accuracyMet ? "verified" : "flag"}
               </md-gb-icon>
-              {accuracyMet ? "≥85% met" : "Target ≥85%"} · {resolvedPct} resolved
+              {accuracyMet ? "≥85% goal met" : "Goal ≥85%"} · {resolvedPct} answered
             </span>
           </div>
 
@@ -40,7 +40,7 @@ export function KpiStrip({ kpis }: KpiStripProps) {
             value={accuracy}
             size={84}
             strokeWidth={6}
-            label="Root-hop accuracy"
+            label="Cause accuracy"
           >
             <md-gb-icon
               className="m3e-icon-filled"
@@ -79,7 +79,7 @@ export function KpiStrip({ kpis }: KpiStripProps) {
           <p className="ht-kpi-meta m3e-label-sm">
             {formatPercent(failedShare, 0)}
             {kpis.uncertain_traces > 0
-              ? ` · ${kpis.uncertain_traces} unc.`
+              ? ` · ${kpis.uncertain_traces} unsure`
               : ""}
           </p>
         </div>
@@ -88,7 +88,7 @@ export function KpiStrip({ kpis }: KpiStripProps) {
       <md-gb-card color="filled" className="m3e-kpi-card m3e-kpi-calm">
         <div className="ht-kpi-inner">
           <div className="ht-kpi-top">
-            <h3 className="m3e-label-lg">Precision</h3>
+            <h3 className="m3e-label-lg">Match rate</h3>
             <ExpressiveShapeBadge
               shape="clover-4"
               size={38}
@@ -106,7 +106,7 @@ export function KpiStrip({ kpis }: KpiStripProps) {
             {formatPercent(kpis.linking_precision, 1)}
           </p>
           <p className="ht-kpi-meta m3e-label-sm">
-            {kpis.fuzzy_recovered_count} fuzzy recovered
+            {kpis.fuzzy_recovered_count} auto-matched
           </p>
         </div>
       </md-gb-card>
@@ -114,7 +114,7 @@ export function KpiStrip({ kpis }: KpiStripProps) {
       <md-gb-card color="filled" className="m3e-kpi-card m3e-kpi-calm">
         <div className="ht-kpi-inner">
           <div className="ht-kpi-top">
-            <h3 className="m3e-label-lg">Triage</h3>
+            <h3 className="m3e-label-lg">Speed</h3>
             <ExpressiveShapeBadge
               shape="slanted"
               size={38}
@@ -131,7 +131,7 @@ export function KpiStrip({ kpis }: KpiStripProps) {
           <p className="ht-kpi-value ht-tabular m3e-kpi-num">
             {formatMs(kpis.median_triage_time_ms)}
           </p>
-          <p className="ht-kpi-meta m3e-label-sm">Target &lt;30s</p>
+          <p className="ht-kpi-meta m3e-label-sm">Goal &lt;30s per check</p>
         </div>
       </md-gb-card>
     </section>

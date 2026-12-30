@@ -1,6 +1,7 @@
 import type { ScenarioPreset } from "../types/hoptrace";
 
 export type DemoPresetId =
+  | "real_world"
   | "bank_timeout_spike"
   | "missing_id_cascade"
   | "fraud_false_positive"
@@ -18,13 +19,22 @@ export interface DemoPreset {
 
 export const DEMO_PRESETS: readonly DemoPreset[] = [
   {
+    id: "real_world",
+    label: "Real World",
+    icon: "public",
+    scenario: "real_world",
+    missingIdRate: 0.25,
+    seed: 42,
+    hint: "Bursty traffic, dropped logs & ambiguous errors",
+  },
+  {
     id: "bank_timeout_spike",
-    label: "Bank Spike",
+    label: "Bank Outage",
     icon: "warning",
     scenario: "bank_timeout_spike",
     missingIdRate: 0.2,
     seed: 42,
-    hint: "Triggers spike alert",
+    hint: "Triggers bank outage alert",
   },
   {
     id: "missing_id_cascade",
@@ -33,25 +43,25 @@ export const DEMO_PRESETS: readonly DemoPreset[] = [
     scenario: "missing_id_cascade",
     missingIdRate: 0.2,
     seed: 42,
-    hint: "Fuzzy stitched traces",
+    hint: "Shows auto-matched payments",
   },
   {
     id: "fraud_false_positive",
-    label: "Fraud FP",
+    label: "Fraud Blocks",
     icon: "gpp_maybe",
     scenario: "fraud_false_positive",
     missingIdRate: 0.2,
     seed: 42,
-    hint: "Gateway decline traced to fraud",
+    hint: "Gateway declines traced to fraud check",
   },
   {
     id: "honest_uncertainty",
-    label: "Uncertain",
+    label: "Unsure",
     icon: "help",
     scenario: "mixed",
     missingIdRate: 0.35,
     seed: 42,
-    hint: "Honest uncertainty cases",
+    hint: "Payments marked unsure when logs are missing",
   },
 ];
 

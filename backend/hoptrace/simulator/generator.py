@@ -13,6 +13,7 @@ ScenarioPreset = Literal[
     "bank_timeout_spike",
     "fraud_false_positive",
     "missing_id_cascade",
+    "real_world",
 ]
 
 _SCENARIO_WEIGHTS: dict[str, dict[TrueRootHop, float]] = {
@@ -48,7 +49,26 @@ _SCENARIO_WEIGHTS: dict[str, dict[TrueRootHop, float]] = {
         "bank_api": 0.22,
         "uncertain": 0.10,
     },
+    "real_world": {
+        "none": 0.42,
+        "checkout": 0.08,
+        "payment_gateway": 0.10,
+        "fraud_engine": 0.12,
+        "bank_api": 0.20,
+        "uncertain": 0.08,
+    },
 }
+
+_COMMON_PRICES: tuple[float, ...] = (
+    9.99,
+    19.99,
+    29.99,
+    49.99,
+    79.00,
+    99.00,
+    149.00,
+    199.00,
+)
 
 _BASE_TIMESTAMP = datetime(2026, 12, 30, 9, 0, 0, tzinfo=timezone.utc)
 
@@ -484,15 +504,19 @@ def generate_realistic_batch(
 
     rng = random.Random(seed)
     plan = _build_weighted_plan(num_payments, scenario, rng)
+    is_real_world = scenario == "real_world"
     effective_missing_rate = (
         max(missing_id_rate, 0.55)
         if scenario == "missing_id_cascade"
-        else missing_id_rate
+        else (max(missing_id_rate, 0.25) if is_real_world else missing_id_rate)
     )
 
     raw_logs: list[dict[str, Any]] = []
     labels: list[GroundTruthLabel] = []
     event_to_payment: dict[str, str] = {}
+
+    cursor_ts = _BASE_TIMESTAMP
+    prev_profile: tuple[str, str, float, str, str, str] | None = None
 
     for idx, outcome in enumerate(plan, start=1):
         payment_id = f"PAY-{idx:05d}"
@@ -504,17 +528,41 @@ def generate_realistic_batch(
 
         merchant_id = rng.choice(_MERCHANTS)
         currency = rng.choice(_CURRENCIES)
-        # Ensure amounts are rich and realistic (avoid accidental identical collisions).
-        amount = round(rng.uniform(15.00, 1999.99), 2)
+        if is_real_world and rng.random() < 0.55:
+            # Real-world traffic concentrates heavily on popular price tiers
+            amount = rng.choice(_COMMON_PRICES)
+        else:
+            # Ensure amounts are rich and realistic (avoid accidental identical collisions).
+            amount = round(rng.uniform(15.00, 1999.99), 2)
 
         email = _fake_email(rng)
         card = _fake_card_number(rng)
         phone = _fake_phone(rng)
 
-        # Base chronological timestamps spaced 10s apart (with slight jitter)
-        t_checkout = _BASE_TIMESTAMP + timedelta(
-            seconds=idx * 10 + rng.uniform(-1.0, 1.0)
-        )
+        # In real_world, occasional repeat/concurrent orders share price/merchant/similar customer
+        if is_real_world and prev_profile is not None and rng.random() < 0.14:
+            merchant_id, currency, amount, p_email, p_card, p_phone = prev_profile
+            # Slightly different customer on same plan/merchant/burst (hard collision!)
+            if rng.random() < 0.55:
+                email = p_email
+                card = p_card
+                phone = p_phone[:-1] + str((int(p_phone[-1]) + rng.randint(1, 8)) % 10)
+            else:
+                email = p_email
+                card = p_card[:-1] + str((int(p_card[-1]) + rng.randint(1, 8)) % 10)
+                phone = p_phone
+
+        prev_profile = (merchant_id, currency, amount, email, card, phone)
+
+        # Base chronological timestamps: neat 10s spacing normally, bursty waves in real_world
+        if is_real_world:
+            step_s = rng.uniform(0.3, 2.8) if rng.random() < 0.72 else rng.uniform(5.0, 14.0)
+            cursor_ts = cursor_ts + timedelta(seconds=step_s)
+            t_checkout = cursor_ts
+        else:
+            t_checkout = _BASE_TIMESTAMP + timedelta(
+                seconds=idx * 10 + rng.uniform(-1.0, 1.0)
+            )
         chk_latency = rng.randint(25, 95)
         t_gateway = t_checkout + timedelta(milliseconds=chk_latency + rng.randint(15, 60))
         gw_latency = rng.randint(45, 180)
@@ -523,11 +571,15 @@ def generate_realistic_batch(
         t_bank = t_fraud + timedelta(milliseconds=frd_latency + rng.randint(20, 80))
         bank_latency = rng.randint(90, 420)
 
-        # Apply clock skew (±2s to ±5s drift) on ~35% of payments
-        apply_skew = rng.random() < 0.35
+        # Apply clock skew (±2s to ±5s drift; in real_world occasionally exceeds the 12s fuzzy window)
+        skew_prob = 0.40 if is_real_world else 0.35
+        apply_skew = rng.random() < skew_prob
         if apply_skew:
             skew_target = rng.choice(("gateway", "fraud", "bank"))
-            drift_s = rng.uniform(2.0, 4.8)
+            if is_real_world and rng.random() < 0.14:
+                drift_s = rng.uniform(13.0, 20.0)
+            else:
+                drift_s = rng.uniform(2.0, 4.8)
             if skew_target == "gateway":
                 t_gateway = t_checkout - timedelta(seconds=drift_s)
             elif skew_target == "fraud":
@@ -538,6 +590,7 @@ def generate_realistic_batch(
         # Determine whether to inject missing/mangled correlation IDs on multi-hop runs
         inject_id_chaos = outcome != "checkout" and rng.random() < effective_missing_rate
         chaos_kind: str | None = None
+        second_chaos: str | None = None
         if inject_id_chaos:
             possible = ["drop_gw_order_id"]
             if outcome in ("fraud_engine", "bank_api", "none", "uncertain"):
@@ -545,9 +598,21 @@ def generate_realistic_batch(
             if outcome in ("bank_api", "none"):
                 possible.extend(["drop_bank_gw_id", "mangle_bank_gw_id"])
             chaos_kind = rng.choice(possible)
+            if is_real_world and len(possible) > 1 and rng.random() < 0.15:
+                second_chaos = rng.choice([p for p in possible if p != chaos_kind])
 
         # Decide retry for payments reaching bank_api (~14%)
         has_bank_retry = outcome in ("none", "bank_api") and rng.random() < 0.14
+
+        # In real_world, silent log-pipeline drops occasionally lose a downstream log
+        drop_real_world_bank = (
+            is_real_world and outcome == "bank_api" and rng.random() < 0.10
+        )
+        drop_real_world_fraud = (
+            is_real_world and outcome == "fraud_engine" and rng.random() < 0.08
+        )
+        # Real-world vendor codes don't always carry "DOWNSTREAM"/"UPSTREAM" hints
+        cryptic_cascade = is_real_world and rng.random() < 0.25
 
         def make_log(
             hop: str,
@@ -586,22 +651,23 @@ def generate_realistic_batch(
                 "raw_log_ref": f"{hop}.log:{idx}{log_ref_extra}",
             }
 
-        gw_order_id: str | None = None if chaos_kind == "drop_gw_order_id" else order_id
+        chaos_kinds = {c for c in (chaos_kind, second_chaos) if c is not None}
+        gw_order_id: str | None = None if "drop_gw_order_id" in chaos_kinds else order_id
         frd_gw_id: str | None = (
             None
-            if chaos_kind == "drop_fraud_gw_id"
+            if "drop_fraud_gw_id" in chaos_kinds
             else (
                 _mangle_id(gateway_txn_id, rng)
-                if chaos_kind == "mangle_fraud_gw_id"
+                if "mangle_fraud_gw_id" in chaos_kinds
                 else gateway_txn_id
             )
         )
         bank_gw_id: str | None = (
             None
-            if chaos_kind == "drop_bank_gw_id"
+            if "drop_bank_gw_id" in chaos_kinds
             else (
                 _mangle_id(gateway_txn_id, rng)
-                if chaos_kind == "mangle_bank_gw_id"
+                if "mangle_bank_gw_id" in chaos_kinds
                 else gateway_txn_id
             )
         )
@@ -723,6 +789,14 @@ def generate_realistic_batch(
             frd_code = (
                 "FRD_VELOCITY_RULE" if (idx % 2 == 0) else "FRD_HIGH_RISK_BLOCK"
             )
+            gw_frd_code = (
+                "GW_AUTH_REJECTED" if cryptic_cascade else "GW_DOWNSTREAM_DECLINED"
+            )
+            gw_frd_msg = (
+                "Authorization declined by processor policy"
+                if cryptic_cascade
+                else "Downstream risk evaluation rejected transaction"
+            )
             raw_logs.extend(
                 [
                     make_log(
@@ -737,11 +811,15 @@ def generate_realistic_batch(
                         t_gateway,
                         "failed",
                         gw_latency + frd_latency,
-                        error_code="GW_DOWNSTREAM_DECLINED",
-                        error_message="Downstream risk evaluation rejected transaction",
+                        error_code=gw_frd_code,
+                        error_message=gw_frd_msg,
                         corr_order_id=gw_order_id,
                         corr_gateway_txn_id=gateway_txn_id,
                     ),
+                ]
+            )
+            if not drop_real_world_fraud:
+                raw_logs.append(
                     make_log(
                         "fraud_engine",
                         t_fraud,
@@ -753,9 +831,8 @@ def generate_realistic_batch(
                         ),
                         corr_gateway_txn_id=frd_gw_id,
                         corr_fraud_ref_id=fraud_ref_id,
-                    ),
-                ]
-            )
+                    )
+                )
 
         elif outcome == "bank_api":
             is_timeout = (scenario == "bank_timeout_spike") or (idx % 2 == 0)
@@ -769,17 +846,17 @@ def generate_realistic_batch(
                 bank_code = "BANK_ISSUER_TIMEOUT"
                 bank_msg = f"Issuer did not respond for card {card}"
                 cascade_status = "timeout"
-                gw_code = "GW_DOWNSTREAM_TIMEOUT"
-                chk_code = "CHK_DOWNSTREAM_TIMEOUT"
+                gw_code = "HTTP_504_GATEWAY" if cryptic_cascade else "GW_DOWNSTREAM_TIMEOUT"
+                chk_code = "CHK_REQUEST_ABORTED" if cryptic_cascade else "CHK_DOWNSTREAM_TIMEOUT"
                 bank_latency = rng.randint(2000, 3500)
             else:
                 scenario_name = "bank_insufficient_funds"
                 bank_status = "failed"
-                bank_code = "BANK_INSUFFICIENT_FUNDS"
+                bank_code = "BANK_DECLINE_96" if cryptic_cascade else "BANK_INSUFFICIENT_FUNDS"
                 bank_msg = f"Insufficient funds for {email} card {card}"
                 cascade_status = "failed"
-                gw_code = "GW_UPSTREAM_DECLINE"
-                chk_code = "CHK_DOWNSTREAM_FAILURE"
+                gw_code = "GW_SOCKET_RESET" if cryptic_cascade else "GW_UPSTREAM_DECLINE"
+                chk_code = "CHK_PAYMENT_ERROR" if cryptic_cascade else "CHK_DOWNSTREAM_FAILURE"
 
             raw_logs.extend(
                 [
@@ -812,7 +889,9 @@ def generate_realistic_batch(
                     ),
                 ]
             )
-            if has_bank_retry:
+            if drop_real_world_bank:
+                scenario_name = "bank_timeout_log_dropped"
+            elif has_bank_retry:
                 r1_latency = rng.randint(1800, 2600)
                 t_bank_r2 = t_bank + timedelta(milliseconds=r1_latency + 300)
                 raw_logs.append(

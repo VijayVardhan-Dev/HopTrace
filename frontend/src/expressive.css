@@ -1539,6 +1539,150 @@ body {
   gap: 12px;
 }
 
+.ht-hop-step--empty::part(card) {
+  background-color: var(--md-sys-color-surface-container);
+  border: 1px dashed var(--md-sys-color-outline-variant);
+}
+
+/* ---------- Minimal M3 Linking Strip ---------- */
+.ht-flow-map-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.ht-flow-map {
+  display: flex;
+  align-items: center;
+  padding: 14px 16px;
+  border-radius: 22px;
+  background-color: var(--md-sys-color-surface-container-lowest);
+  overflow-x: auto;
+}
+
+.ht-flow-slot {
+  display: flex;
+  align-items: center;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.ht-flow-slot:last-child {
+  flex: 0 0 auto;
+}
+
+.ht-flow-node {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  background-color: var(--md-sys-color-success-container);
+  color: var(--md-sys-color-on-success-container);
+}
+
+.ht-flow-node[data-state="warning"] {
+  background-color: var(--md-sys-color-warning-container);
+  color: var(--md-sys-color-on-warning-container);
+}
+
+.ht-flow-node[data-state="failed"],
+.ht-flow-node[data-state="root"] {
+  background-color: var(--md-sys-color-error-container);
+  color: var(--md-sys-color-on-error-container);
+}
+
+.ht-flow-node[data-state="root"] {
+  box-shadow: 0 0 0 2px var(--md-sys-color-error);
+}
+
+.ht-flow-node[data-state="missing"] {
+  background-color: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  border: 1.5px dashed var(--md-sys-color-outline-variant);
+}
+
+.ht-flow-connector {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 auto;
+  min-width: 28px;
+  margin-inline: 4px;
+}
+
+.ht-flow-line {
+  width: 100%;
+  height: 0;
+  border-top: 2px solid var(--md-sys-color-primary);
+}
+
+.ht-flow-connector[data-kind="fuzzy"] .ht-flow-line {
+  border-top: 2px dashed var(--md-sys-color-tertiary);
+}
+
+.ht-flow-connector[data-kind="missing"] .ht-flow-line {
+  border-top: 1.5px dotted var(--md-sys-color-outline-variant);
+}
+
+.ht-flow-link-dot {
+  position: absolute;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  line-height: 1.4;
+  background-color: var(--md-sys-color-surface-container-low);
+  color: var(--md-sys-color-primary);
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-primary) 28%, transparent);
+}
+
+.ht-flow-connector[data-kind="fuzzy"] .ht-flow-link-dot {
+  color: var(--md-sys-color-tertiary);
+  border-color: color-mix(in srgb, var(--md-sys-color-tertiary) 35%, transparent);
+}
+
+.ht-flow-connector[data-kind="missing"] .ht-flow-link-dot {
+  color: var(--md-sys-color-on-surface-variant);
+  border-color: var(--md-sys-color-outline-variant);
+}
+
+/* ---------- Compact Shared-ID Chips ---------- */
+.ht-id-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.ht-id-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background-color: color-mix(in srgb, var(--md-sys-color-surface-container-high) 85%, transparent);
+  color: inherit;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ht-id-chip-key {
+  opacity: 0.65;
+}
+
+.ht-id-chip--missing {
+  background-color: var(--md-sys-color-warning-container);
+  color: var(--md-sys-color-on-warning-container);
+}
+
 .ht-corr-grid {
   margin: 0;
   display: grid;
