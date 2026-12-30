@@ -42,13 +42,45 @@ def mask_phone(phone: str) -> str:
     return f"***-***-{digits[-4:]}"
 
 
+def _count_pii_matches(text: str | None) -> int:
+    if not text:
+        return 0
+    return (
+        len(_EMAIL_RE.findall(text))
+        + len(_CARD_RE.findall(text))
+        + len(_PHONE_RE.findall(text))
+    )
+
+
+def _scrub_pii_text_with_count(text: str | None) -> tuple[str | None, int]:
+    if text is None:
+        return None, 0
+    count = 0
+
+    def _sub_email(m: re.Match[str]) -> str:
+        nonlocal count
+        count += 1
+        return mask_email(m.group(0))
+
+    def _sub_card(m: re.Match[str]) -> str:
+        nonlocal count
+        count += 1
+        return mask_card_number(m.group(0))
+
+    def _sub_phone(m: re.Match[str]) -> str:
+        nonlocal count
+        count += 1
+        return mask_phone(m.group(0))
+
+    scrubbed = _EMAIL_RE.sub(_sub_email, text)
+    scrubbed = _CARD_RE.sub(_sub_card, scrubbed)
+    scrubbed = _PHONE_RE.sub(_sub_phone, scrubbed)
+    return scrubbed, count
+
+
 def scrub_pii_text(text: str | None) -> str | None:
     """Deterministically mask emails, card numbers, and phone numbers in text."""
-    if text is None:
-        return None
-    scrubbed = _EMAIL_RE.sub(lambda m: mask_email(m.group(0)), text)
-    scrubbed = _CARD_RE.sub(lambda m: mask_card_number(m.group(0)), scrubbed)
-    scrubbed = _PHONE_RE.sub(lambda m: mask_phone(m.group(0)), scrubbed)
+    scrubbed, _ = _scrub_pii_text_with_count(text)
     return scrubbed
 
 
@@ -68,30 +100,41 @@ def _normalize_timestamp_utc(raw_ts: Any) -> str:
     return dt.isoformat()
 
 
-def _build_masked_customer_ref(raw_log: dict[str, Any]) -> str:
-    """Build a deterministic PII-safe customer reference from raw PII fields."""
+def _build_masked_customer_ref_with_count(raw_log: dict[str, Any]) -> tuple[str, int]:
+    """Build a deterministic PII-safe customer reference and count redacted fields."""
     parts: list[str] = []
+    masked = 0
 
     raw_email = raw_log.get("customer_email")
     if isinstance(raw_email, str) and raw_email.strip():
         parts.append(f"email:{mask_email(raw_email)}")
+        masked += 1
 
     raw_card = raw_log.get("card_number")
     if isinstance(raw_card, str) and raw_card.strip():
         parts.append(f"card:{mask_card_number(raw_card)}")
+        masked += 1
 
     raw_phone = raw_log.get("phone")
     if isinstance(raw_phone, str) and raw_phone.strip():
         parts.append(f"phone:{mask_phone(raw_phone)}")
+        masked += 1
 
     if parts:
-        return "|".join(parts)
+        return "|".join(parts), masked
 
     existing = raw_log.get("masked_customer_ref")
     if isinstance(existing, str) and existing.strip():
-        return scrub_pii_text(existing.strip()) or "cust_unknown"
+        scrubbed, extra = _scrub_pii_text_with_count(existing.strip())
+        return scrubbed or "cust_unknown", extra
 
-    return "cust_unknown"
+    return "cust_unknown", 0
+
+
+def _build_masked_customer_ref(raw_log: dict[str, Any]) -> str:
+    """Build a deterministic PII-safe customer reference from raw PII fields."""
+    ref, _ = _build_masked_customer_ref_with_count(raw_log)
+    return ref
 
 
 def _extract_correlation_ids(raw_log: dict[str, Any]) -> dict[str, str | None]:
@@ -111,31 +154,41 @@ def _extract_correlation_ids(raw_log: dict[str, Any]) -> dict[str, str | None]:
     }
 
 
-def clean_and_normalize(raw_logs: list[dict[str, Any]]) -> list[NormalizedEvent]:
-    """Normalize heterogeneous raw hop logs into PII-masked NormalizedEvent models."""
+def clean_and_normalize_with_stats(
+    raw_logs: list[dict[str, Any]],
+) -> tuple[list[NormalizedEvent], int]:
+    """Normalize heterogeneous raw logs and count total raw PII values masked."""
     normalized: list[NormalizedEvent] = []
+    pii_masked_count = 0
+
     for index, raw in enumerate(raw_logs, start=1):
         hop = str(raw.get("hop") or raw.get("service") or "").strip().lower()
         raw_ts = raw.get("timestamp_utc") or raw.get("timestamp") or raw.get("ts")
         timestamp_utc = _normalize_timestamp_utc(raw_ts)
 
         raw_error_code = raw.get("error_code")
-        error_code = (
-            scrub_pii_text(str(raw_error_code).strip())
-            if raw_error_code is not None and str(raw_error_code).strip()
-            else None
-        )
+        if raw_error_code is not None and str(raw_error_code).strip():
+            error_code, c_err = _scrub_pii_text_with_count(str(raw_error_code).strip())
+            pii_masked_count += c_err
+        else:
+            error_code = None
 
         raw_error_msg = raw.get("error_message")
-        error_message = (
-            scrub_pii_text(str(raw_error_msg).strip())
-            if raw_error_msg is not None and str(raw_error_msg).strip()
-            else None
-        )
+        if raw_error_msg is not None and str(raw_error_msg).strip():
+            error_message, c_msg = _scrub_pii_text_with_count(str(raw_error_msg).strip())
+            pii_masked_count += c_msg
+        else:
+            error_message = None
 
         status = str(raw.get("status", "")).strip().lower()
         event_id = str(raw.get("event_id") or f"evt-{index:06d}")
-        raw_log_ref = scrub_pii_text(str(raw.get("raw_log_ref") or f"{hop}.log:{index}"))
+        raw_log_ref, c_ref = _scrub_pii_text_with_count(
+            str(raw.get("raw_log_ref") or f"{hop}.log:{index}")
+        )
+        pii_masked_count += c_ref
+
+        masked_customer_ref, c_cust = _build_masked_customer_ref_with_count(raw)
+        pii_masked_count += c_cust
 
         event = NormalizedEvent(
             event_id=event_id,
@@ -144,7 +197,7 @@ def clean_and_normalize(raw_logs: list[dict[str, Any]]) -> list[NormalizedEvent]
             amount=float(raw["amount"]),
             currency=str(raw["currency"]).strip().upper(),
             merchant_id=str(raw["merchant_id"]).strip(),
-            masked_customer_ref=_build_masked_customer_ref(raw),
+            masked_customer_ref=masked_customer_ref,
             correlation_ids=_extract_correlation_ids(raw),
             status=status,  # type: ignore[arg-type]
             error_code=error_code,
@@ -154,4 +207,10 @@ def clean_and_normalize(raw_logs: list[dict[str, Any]]) -> list[NormalizedEvent]
         )
         normalized.append(event)
 
+    return normalized, pii_masked_count
+
+
+def clean_and_normalize(raw_logs: list[dict[str, Any]]) -> list[NormalizedEvent]:
+    """Normalize heterogeneous raw hop logs into PII-masked NormalizedEvent models."""
+    normalized, _ = clean_and_normalize_with_stats(raw_logs)
     return normalized

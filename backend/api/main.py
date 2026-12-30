@@ -48,7 +48,11 @@ from hoptrace.schemas import (
     RootHop,
     SpikeAlert,
 )
-from hoptrace.simulator.cleaner import clean_and_normalize
+from hoptrace.simulator.adapter import LogFormat, parse_and_adapt_logs
+from hoptrace.simulator.cleaner import (
+    clean_and_normalize,
+    clean_and_normalize_with_stats,
+)
 from hoptrace.simulator.generator import (
     ScenarioPreset,
     generate_clean_batch,
@@ -78,6 +82,21 @@ class SimulateResponse(BaseModel):
     events_persisted: int
     ground_truth_count: int
     seed: int
+
+
+class IngestRequest(BaseModel):
+    content: str
+    format: LogFormat = "auto"
+    filename: str | None = None
+    reset: bool = Field(default=True)
+
+
+class IngestResponse(BaseModel):
+    events_ingested: int
+    traces_created: int
+    failed_traces: int
+    pii_masked_count: int
+    detected_formats: list[str]
 
 
 class AnalyzeResponse(BaseModel):
@@ -407,6 +426,45 @@ def simulate_payments(payload: SimulateRequest | None = None) -> SimulateRespons
         events_persisted=events_persisted,
         ground_truth_count=labels_persisted,
         seed=request.seed,
+    )
+
+
+@app.post("/api/ingest", response_model=IngestResponse, tags=["pipeline"])
+def ingest_external_logs(payload: IngestRequest) -> IngestResponse:
+    """Parse, mask PII, store, link, and diagnose user-uploaded JSON/CSV logs."""
+    try:
+        raw_logs, detected_formats = parse_and_adapt_logs(
+            content=payload.content,
+            fmt=payload.format,
+        )
+        events, pii_masked_count = clean_and_normalize_with_stats(raw_logs)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+
+    if payload.reset:
+        clear_all_tables()
+
+    insert_events(events)
+    if not payload.reset:
+        events = get_events()
+
+    linked = link_events(events)
+    timelines = [build_timeline(trace) for trace in linked]
+    verdicts = [detect_root_hop(trace) for trace in timelines]
+
+    insert_linked_traces(timelines)
+    insert_fault_verdicts(verdicts)
+
+    failed_traces = sum(1 for v in verdicts if v.root_hop in HOP_ORDER)
+    return IngestResponse(
+        events_ingested=len(raw_logs),
+        traces_created=len(timelines),
+        failed_traces=failed_traces,
+        pii_masked_count=pii_masked_count,
+        detected_formats=detected_formats,
     )
 
 

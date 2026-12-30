@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { Upload } from "lucide-react";
 import { SCENARIO_OPTIONS } from "../lib/format";
 import type { ScenarioPreset } from "../types/hoptrace";
 import {
@@ -20,6 +21,7 @@ interface HeaderProps {
   onMissingIdRateChange: (rate: number) => void;
   onRunAndAnalyze: () => void;
   onOpenBenchmark: () => void;
+  onOpenUploadLogs: () => void;
 }
 
 const MISSING_ID_OPTIONS: readonly { value: number; label: string }[] = [
@@ -66,6 +68,7 @@ export function Header({
   onMissingIdRateChange,
   onRunAndAnalyze,
   onOpenBenchmark,
+  onOpenUploadLogs,
 }: HeaderProps) {
   const scenarioBtnRef = useRef<HTMLElement>(null);
   const missingBtnRef = useRef<HTMLElement>(null);
@@ -189,6 +192,16 @@ export function Header({
               </md-gb-menu-group>
             </md-gb-menu>
           </div>
+
+          <md-gb-button
+            color="tonal"
+            size="sm"
+            disabled={isRunning}
+            onClick={onOpenUploadLogs}
+          >
+            <Upload size={16} aria-hidden="true" />
+            <span>Upload logs</span>
+          </md-gb-button>
 
           <md-gb-button color="tonal" size="sm" onClick={onOpenBenchmark}>
             <md-gb-icon

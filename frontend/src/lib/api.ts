@@ -3,6 +3,8 @@ import type {
   AnalyzeResponse,
   BenchmarkReport,
   HealthResponse,
+  IngestRequest,
+  IngestResponse,
   ScenarioPreset,
   SimulateRequest,
   SimulateResponse,
@@ -35,17 +37,17 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
 
   if (!response.ok) {
     let detail: unknown;
+    let message = `API request failed (${response.status}) for ${path}`;
     try {
       const body = (await response.json()) as { detail?: unknown };
       detail = body.detail ?? body;
+      if (typeof body.detail === "string" && body.detail.trim()) {
+        message = body.detail;
+      }
     } catch {
       detail = await response.text().catch(() => undefined);
     }
-    throw new ApiError(
-      response.status,
-      `API request failed (${response.status}) for ${path}`,
-      detail
-    );
+    throw new ApiError(response.status, message, detail);
   }
 
   return (await response.json()) as T;
@@ -66,6 +68,13 @@ export function simulatePayments(
 
 export function analyzeTraces(): Promise<AnalyzeResponse> {
   return requestJson<AnalyzeResponse>("/analyze", { method: "POST" });
+}
+
+export function ingestLogs(payload: IngestRequest): Promise<IngestResponse> {
+  return requestJson<IngestResponse>("/ingest", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
 }
 
 export function listTraces(): Promise<TraceListResponse> {

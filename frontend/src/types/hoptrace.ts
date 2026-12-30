@@ -233,3 +233,20 @@ export interface BenchmarkReport {
   end_to_end_speedup_ratio?: number;
   assumptions: string[];
 }
+
+export type IngestFormat = "auto" | "json" | "csv";
+
+export interface IngestRequest {
+  content: string;
+  format?: IngestFormat;
+  filename?: string | null;
+  reset?: boolean;
+}
+
+export interface IngestResponse {
+  events_ingested: number;
+  traces_created: number;
+  failed_traces: number;
+  pii_masked_count: number;
+  detected_formats: string[];
+}

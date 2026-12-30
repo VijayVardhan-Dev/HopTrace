@@ -1,0 +1,77 @@
+[
+  {
+    "event_id": "evt-judge-checkout",
+    "hop": "checkout",
+    "timestamp_utc": "2026-12-30T10:15:00Z",
+    "amount": 2499.00,
+    "currency": "INR",
+    "merchant_id": "MCH-RAZOR-01",
+    "customer_email": "priya.nair@shopdemo.in",
+    "card_number": "4532-8891-4420-9012",
+    "phone": "+91-98201-55432",
+    "order_id": "ORD-90421",
+    "status": "timeout",
+    "error_code": "CHK_DOWNSTREAM_TIMEOUT",
+    "error_message": "Checkout timed out waiting for gateway response",
+    "latency_ms": 2380
+  },
+  {
+    "event": "payment.failed",
+    "created_at": 1798625701,
+    "payload": {
+      "payment": {
+        "entity": {
+          "id": "pay_Rzp90421",
+          "amount": 249900,
+          "currency": "INR",
+          "status": "failed",
+          "order_id": "ORD-90421",
+          "email": "priya.nair@shopdemo.in",
+          "contact": "+91-98201-55432",
+          "error_code": "GW_DOWNSTREAM_TIMEOUT",
+          "error_description": "Bank issuer did not respond in time",
+          "error_reason": "issuer_timeout",
+          "notes": {
+            "merchant_id": "MCH-RAZOR-01",
+            "latency_ms": 2120
+          },
+          "created_at": 1798625701
+        }
+      }
+    }
+  },
+  {
+    "event_id": "evt-judge-fraud",
+    "hop": "fraud_engine",
+    "timestamp_utc": "2026-12-30T10:14:59Z",
+    "amount": 2499.00,
+    "currency": "INR",
+    "merchant_id": "MCH-RAZOR-01",
+    "customer_email": "priya.nair@shopdemo.in",
+    "card_number": "4532-8891-4420-9012",
+    "phone": "+91-98201-55432",
+    "gateway_txn_id": "pay_Rzp90421",
+    "fraud_ref_id": "FRD-90421",
+    "status": "success",
+    "error_code": null,
+    "error_message": null,
+    "latency_ms": 145
+  },
+  {
+    "event_id": "evt-judge-bank",
+    "hop": "bank_api",
+    "timestamp_utc": "2026-12-30T10:15:03Z",
+    "amount": 2499.00,
+    "currency": "INR",
+    "merchant_id": "MCH-RAZOR-01",
+    "customer_email": "priya.nair@shopdemo.in",
+    "card_number": "4532-8891-4420-9012",
+    "phone": "+91-98201-55432",
+    "gateway_txn_id": null,
+    "bank_rrn": "436612904210",
+    "status": "timeout",
+    "error_code": "BANK_ISSUER_TIMEOUT",
+    "error_message": "Issuer switch timed out for card 4532-8891-4420-9012",
+    "latency_ms": 2050
+  }
+]

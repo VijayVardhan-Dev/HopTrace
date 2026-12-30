@@ -16,6 +16,7 @@ import { SpikeAlertBanner } from "./components/SpikeAlertBanner";
 import { ThemeDialog } from "./components/ThemeDialog";
 import { TraceInspector } from "./components/TraceInspector";
 import { TraceTable, type TraceFilterTab } from "./components/TraceTable";
+import { UploadLogsModal } from "./components/UploadLogsModal";
 import {
   analyzeTraces,
   getHealth,
@@ -32,6 +33,7 @@ import {
 } from "./lib/theme";
 import type {
   AttributionHop,
+  IngestResponse,
   ScenarioPreset,
   SpikeAlert,
   TraceDetailResponse,
@@ -69,9 +71,11 @@ function App() {
   const [detailLoading, setDetailLoading] = useState<boolean>(false);
   const [detailError, setDetailError] = useState<string | null>(null);
 
-  // Benchmark & Theme dialogs
+  // Benchmark, Theme & Upload dialogs
   const [benchmarkOpen, setBenchmarkOpen] = useState<boolean>(false);
   const [themeOpen, setThemeOpen] = useState<boolean>(false);
+  const [uploadOpen, setUploadOpen] = useState<boolean>(false);
+  const [ingestBanner, setIngestBanner] = useState<string | null>(null);
 
   // Theme state (M3 Expressive dynamic palette + light/dark/system)
   const [themeSettings, setThemeSettings] = useState<ThemeSettings>(() =>
@@ -147,6 +151,7 @@ function App() {
     setActiveSpikeIds(null);
     setActiveSpikeLabel(null);
     setDismissedAlertIds(new Set());
+    setIngestBanner(null);
     try {
       await simulatePayments({
         mode: "realistic",
@@ -200,6 +205,7 @@ function App() {
       setActiveSpikeLabel(null);
       setSearchQuery("");
       setDismissedAlertIds(new Set());
+      setIngestBanner(null);
 
       try {
         await simulatePayments({
@@ -253,6 +259,45 @@ function App() {
       } finally {
         setIsRunning(false);
         setRunningPresetId(null);
+      }
+    },
+    [openTrace]
+  );
+
+  const handleIngested = useCallback(
+    async (result: IngestResponse, sourceLabel: string) => {
+      setActivePresetId(null);
+      setActiveTab("all");
+      setSelectedHopFilter(null);
+      setActiveSpikeIds(null);
+      setActiveSpikeLabel(null);
+      setSearchQuery("");
+      setDismissedAlertIds(new Set());
+      setErrorBanner(null);
+
+      try {
+        const updated = await listTraces();
+        setData(updated);
+        setHealth("connected");
+
+        const paymentWord =
+          result.traces_created === 1 ? "payment" : "payments";
+        const eventWord = result.events_ingested === 1 ? "event" : "events";
+        setIngestBanner(
+          `Loaded ${result.events_ingested} ${eventWord} from ${sourceLabel} · ${result.traces_created} ${paymentWord} · ${result.pii_masked_count} PII fields masked`
+        );
+
+        if (
+          result.traces_created >= 1 &&
+          result.traces_created <= 5 &&
+          updated.traces.length > 0
+        ) {
+          void openTrace(updated.traces[0].trace_id);
+        }
+      } catch (err) {
+        setErrorBanner(
+          err instanceof Error ? err.message : "Failed to refresh uploaded logs."
+        );
       }
     },
     [openTrace]
@@ -330,6 +375,8 @@ function App() {
       if (e.key === "Escape") {
         if (themeOpen) {
           setThemeOpen(false);
+        } else if (uploadOpen) {
+          setUploadOpen(false);
         } else if (benchmarkOpen) {
           setBenchmarkOpen(false);
         } else if (selectedTraceId) {
@@ -337,7 +384,7 @@ function App() {
         }
         return;
       }
-      if (benchmarkOpen || themeOpen) return;
+      if (benchmarkOpen || themeOpen || uploadOpen) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -369,7 +416,7 @@ function App() {
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [benchmarkOpen, themeOpen, filteredTraces, selectedTraceId, openTrace]);
+  }, [benchmarkOpen, themeOpen, uploadOpen, filteredTraces, selectedTraceId, openTrace]);
 
   const hasTraces = (data?.total ?? 0) > 0;
 
@@ -387,6 +434,7 @@ function App() {
         onMissingIdRateChange={setMissingIdRate}
         onRunAndAnalyze={() => void handleRunAndAnalyze()}
         onOpenBenchmark={() => setBenchmarkOpen(true)}
+        onOpenUploadLogs={() => setUploadOpen(true)}
       />
 
       <main className="ht-main">
@@ -465,6 +513,26 @@ function App() {
           </md-gb-card>
         ) : (
           <>
+            {ingestBanner && (
+              <div className="ht-ingest-banner m3e-body-md" role="status">
+                <span className="ht-ingest-banner-text ht-tabular">
+                  {ingestBanner}
+                </span>
+                <button
+                  type="button"
+                  className="ht-spike-dismiss"
+                  aria-label="Dismiss upload summary"
+                  onClick={() => setIngestBanner(null)}
+                >
+                  <md-gb-icon
+                    style={{ "--md-icon-size": "16px" } as React.CSSProperties}
+                  >
+                    close
+                  </md-gb-icon>
+                </button>
+              </div>
+            )}
+
             <KpiStrip kpis={data!.kpis} />
 
             <SpikeAlertBanner
@@ -523,6 +591,12 @@ function App() {
         settings={themeSettings}
         onChange={setThemeSettings}
         onClose={() => setThemeOpen(false)}
+      />
+
+      <UploadLogsModal
+        open={uploadOpen}
+        onClose={() => setUploadOpen(false)}
+        onIngested={(result, label) => void handleIngested(result, label)}
       />
     </div>
   );
