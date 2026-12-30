@@ -1967,6 +1967,145 @@ body {
   border: 0;
 }
 
+/* ---------- Benchmark Guardrail & Trade-Off Cards (M3) ---------- */
+.ht-guardrail-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding: 14px 18px;
+  border-radius: 22px;
+  background-color: var(--md-sys-color-surface-container);
+}
+
+.ht-guardrail-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ht-guardrail-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ht-guardrail-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.ht-bench-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+}
+
+.ht-bench-kpi-card {
+  width: 100%;
+}
+
+.ht-bench-kpi-card::part(card) {
+  background-color: var(--md-sys-color-surface-container-lowest);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 22px;
+}
+
+.ht-bench-kpi-inner {
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ht-bench-kpi-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 8px;
+}
+
+.ht-bench-kpi-value {
+  color: var(--md-sys-color-on-surface);
+  line-height: 1.1;
+}
+
+.ht-bench-kpi-value--error {
+  color: var(--md-sys-color-error);
+}
+
+/* ---------- Manual Raw Logs JSON & Material 3 Scrollbars ---------- */
+.ht-raw-json {
+  margin: 0;
+  padding: 12px 14px 14px;
+  border-radius: 14px;
+  background-color: var(--md-sys-color-surface-container);
+  color: var(--md-sys-color-on-surface);
+  font-size: 0.74rem;
+  line-height: 1.5;
+  overflow-x: auto;
+  white-space: pre;
+  scrollbar-width: thin;
+  scrollbar-color: var(--md-sys-color-outline-variant) transparent;
+}
+
+.ht-raw-json::-webkit-scrollbar,
+.ht-dialog-content::-webkit-scrollbar,
+.ht-table-scroll::-webkit-scrollbar,
+.ht-flow-map::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.ht-raw-json::-webkit-scrollbar-track,
+.ht-dialog-content::-webkit-scrollbar-track,
+.ht-table-scroll::-webkit-scrollbar-track,
+.ht-flow-map::-webkit-scrollbar-track {
+  background: transparent;
+  margin: 6px;
+}
+
+.ht-raw-json::-webkit-scrollbar-thumb,
+.ht-dialog-content::-webkit-scrollbar-thumb,
+.ht-table-scroll::-webkit-scrollbar-thumb,
+.ht-flow-map::-webkit-scrollbar-thumb {
+  background-color: color-mix(
+    in srgb,
+    var(--md-sys-color-outline-variant) 85%,
+    transparent
+  );
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+.ht-raw-json::-webkit-scrollbar-thumb:hover,
+.ht-dialog-content::-webkit-scrollbar-thumb:hover,
+.ht-table-scroll::-webkit-scrollbar-thumb:hover,
+.ht-flow-map::-webkit-scrollbar-thumb:hover {
+  background-color: var(--md-sys-color-on-surface-variant);
+}
+
+.ht-raw-json::-webkit-scrollbar-corner,
+.ht-dialog-content::-webkit-scrollbar-corner,
+.ht-table-scroll::-webkit-scrollbar-corner,
+.ht-flow-map::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+.ht-dialog-content,
+.ht-table-scroll,
+.ht-flow-map {
+  scrollbar-width: thin;
+  scrollbar-color: var(--md-sys-color-outline-variant) transparent;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ht-kpi-grid > *,
   .ht-analytics-grid > *,

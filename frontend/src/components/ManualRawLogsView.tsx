@@ -247,20 +247,7 @@ export function ManualRawLogsView({ events }: ManualRawLogsViewProps) {
                 </div>
               )}
 
-              <pre
-                className="ht-mono"
-                style={{
-                  margin: 0,
-                  padding: "12px",
-                  borderRadius: "10px",
-                  backgroundColor: "var(--md-sys-color-surface-container)",
-                  color: "var(--md-sys-color-on-surface)",
-                  fontSize: "0.74rem",
-                  lineHeight: 1.5,
-                  overflowX: "auto",
-                  whiteSpace: "pre",
-                }}
-              >
+              <pre className="ht-raw-json ht-mono">
                 <code>{renderJsonWithHighlightedIds(ev)}</code>
               </pre>
             </div>

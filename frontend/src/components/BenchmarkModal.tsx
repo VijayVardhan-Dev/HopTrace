@@ -179,42 +179,26 @@ export function BenchmarkModal({
         {/* Safe / Strict vs. Relaxed Guardrail Toggle */}
         <section
           aria-label="Guardrail mode toggle"
-          style={{
-            display: "flex",
-            flexWrap: "wrap",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: "12px",
-            marginBottom: "14px",
-            padding: "10px 14px",
-            borderRadius: "16px",
-            background: "var(--md-sys-color-surface-container, #f3edf7)",
-          }}
+          className="ht-guardrail-bar"
         >
-          <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+          <div className="ht-guardrail-info">
+            <div className="ht-guardrail-title">
               <span className="m3e-title-sm">Guardrail Mode</span>
               <span className="ht-pill ht-pill--neutral m3e-label-sm">
                 margin {activeCfg.fuzzyMargin} · conf ≥ {activeCfg.minConfidence} ·{" "}
                 {activeCfg.autoMergeEnabled ? "auto-merge on" : "auto-merge off"}
               </span>
             </div>
-            <span className="m3e-body-sm" style={{ opacity: 0.78 }}>
+            <span className="m3e-body-sm ht-cell-muted">
               {activeCfg.description}
             </span>
           </div>
 
-          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+          <div className="ht-guardrail-controls">
             <div
               role="group"
               aria-label="Guardrail sensitivity"
-              style={{
-                display: "inline-flex",
-                gap: "4px",
-                padding: "3px",
-                borderRadius: "999px",
-                background: "var(--md-sys-color-surface-container-high, #e6e0e9)",
-              }}
+              className="m3e-connected-group"
             >
               {(["strict", "relaxed"] as const).map((mode) => {
                 const selected = activeMode === mode;
@@ -222,13 +206,19 @@ export function BenchmarkModal({
                 return (
                   <md-gb-button
                     key={mode}
-                    color={selected ? "filled" : "text"}
-                    size="sm"
+                    color={selected ? "filled" : "tonal"}
+                    size="xs"
+                    type="toggle"
+                    selected={selected}
+                    data-active={selected ? "true" : "false"}
                     disabled={isRunning}
                     aria-pressed={selected}
                     onClick={() => handleSelectMode(mode)}
                   >
-                    <md-gb-icon slot="leading-icon">
+                    <md-gb-icon
+                      className={selected ? "m3e-icon-filled" : ""}
+                      style={{ "--md-icon-size": "16px" } as React.CSSProperties}
+                    >
                       {mode === "strict" ? "verified_user" : "warning"}
                     </md-gb-icon>
                     <span>{cfg.label}</span>
@@ -281,7 +271,6 @@ export function BenchmarkModal({
                 color="filled"
                 className="ht-error-card"
                 role="alert"
-                style={{ marginBottom: "14px" }}
               >
                 <div className="ht-error-inner m3e-body-md">
                   <md-gb-icon className="m3e-icon-filled">gpp_bad</md-gb-icon>
@@ -313,93 +302,65 @@ export function BenchmarkModal({
             )}
 
             {/* Gate 02 Trade-Off KPI Cards */}
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))",
-                gap: "10px",
-                marginBottom: "14px",
-              }}
-            >
-              <md-gb-card color="outlined" style={{ padding: "12px 14px" }}>
-                <div className="m3e-label-md" style={{ opacity: 0.72 }}>
-                  Resolved Rate
-                </div>
-                <div
-                  className="m3e-headline-sm ht-tabular"
-                  style={{ marginTop: "4px" }}
-                >
-                  {formatPercent(report.resolved_rate, 1)}
-                </div>
-                <div
-                  className="m3e-body-sm ht-tabular"
-                  style={{ marginTop: "4px", opacity: 0.8 }}
-                >
-                  {report.deferred_count ?? report.uncertain_count} deferred
-                  {resolvedDelta ? ` · Δ ${resolvedDelta}` : ""}
+            <div className="ht-bench-kpi-grid">
+              <md-gb-card color="filled" className="ht-bench-kpi-card">
+                <div className="ht-bench-kpi-inner">
+                  <div className="m3e-label-md ht-cell-muted">
+                    Resolved Rate
+                  </div>
+                  <div className="m3e-headline-sm ht-tabular ht-bench-kpi-value">
+                    {formatPercent(report.resolved_rate, 1)}
+                  </div>
+                  <div className="m3e-body-sm ht-tabular ht-cell-muted">
+                    {report.deferred_count ?? report.uncertain_count} deferred
+                    {resolvedDelta ? ` · Δ ${resolvedDelta}` : ""}
+                  </div>
                 </div>
               </md-gb-card>
 
-              <md-gb-card color="outlined" style={{ padding: "12px 14px" }}>
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: "6px",
-                  }}
-                >
-                  <span className="m3e-label-md" style={{ opacity: 0.72 }}>
-                    Match Rate
-                  </span>
-                  <span
-                    className={`ht-pill m3e-label-sm ${
-                      gate02Passed ? "ht-pill--success" : "ht-pill--error"
+              <md-gb-card color="filled" className="ht-bench-kpi-card">
+                <div className="ht-bench-kpi-inner">
+                  <div className="ht-bench-kpi-head">
+                    <span className="m3e-label-md ht-cell-muted">
+                      Match Rate
+                    </span>
+                    <span
+                      className={`ht-pill m3e-label-sm ${
+                        gate02Passed ? "ht-pill--success" : "ht-pill--error"
+                      }`}
+                    >
+                      {gate02Passed ? "Gate 02 ≥ 95%" : "Gate 02 Failed"}
+                    </span>
+                  </div>
+                  <div className="m3e-headline-sm ht-tabular ht-bench-kpi-value">
+                    {formatPercent(matchRate, 1)}
+                  </div>
+                  <div className="m3e-body-sm ht-tabular ht-cell-muted">
+                    Threshold ≥ 95%
+                    {matchDelta ? ` · Δ ${matchDelta}` : ""}
+                  </div>
+                </div>
+              </md-gb-card>
+
+              <md-gb-card color="filled" className="ht-bench-kpi-card">
+                <div className="ht-bench-kpi-inner">
+                  <div className="m3e-label-md ht-cell-muted">
+                    False Merges
+                  </div>
+                  <div
+                    className={`m3e-headline-sm ht-tabular ht-bench-kpi-value${
+                      falseMerges > 0 ? " ht-bench-kpi-value--error" : ""
                     }`}
                   >
-                    {gate02Passed ? "Gate 02 ≥ 95%" : "Gate 02 Failed"}
-                  </span>
-                </div>
-                <div
-                  className="m3e-headline-sm ht-tabular"
-                  style={{ marginTop: "4px" }}
-                >
-                  {formatPercent(matchRate, 1)}
-                </div>
-                <div
-                  className="m3e-body-sm ht-tabular"
-                  style={{ marginTop: "4px", opacity: 0.8 }}
-                >
-                  Threshold ≥ 95%
-                  {matchDelta ? ` · Δ ${matchDelta}` : ""}
-                </div>
-              </md-gb-card>
-
-              <md-gb-card color="outlined" style={{ padding: "12px 14px" }}>
-                <div className="m3e-label-md" style={{ opacity: 0.72 }}>
-                  False Merges
-                </div>
-                <div
-                  className="m3e-headline-sm ht-tabular"
-                  style={{
-                    marginTop: "4px",
-                    color:
-                      falseMerges > 0
-                        ? "var(--md-sys-color-error, #b3261e)"
-                        : undefined,
-                  }}
-                >
-                  {falseMerges}
-                </div>
-                <div
-                  className="m3e-body-sm ht-tabular"
-                  style={{ marginTop: "4px", opacity: 0.8 }}
-                >
-                  {formatMs(
-                    report.pipeline_ms_per_trace ?? report.median_triage_time_ms
-                  )}
-                  /trace
-                  {falseMergeDelta ? ` · Δ ${falseMergeDelta}` : ""}
+                    {falseMerges}
+                  </div>
+                  <div className="m3e-body-sm ht-tabular ht-cell-muted">
+                    {formatMs(
+                      report.pipeline_ms_per_trace ?? report.median_triage_time_ms
+                    )}
+                    /trace
+                    {falseMergeDelta ? ` · Δ ${falseMergeDelta}` : ""}
+                  </div>
                 </div>
               </md-gb-card>
             </div>
