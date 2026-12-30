@@ -10,7 +10,7 @@ import statistics
 import time
 from collections import defaultdict
 from itertools import combinations
-from typing import Any
+from typing import Any, Literal
 
 from hoptrace.config import HOP_ORDER
 from hoptrace.engine.fault_detector import detect_root_hop
@@ -29,9 +29,9 @@ _CASCADING_CODE_MARKERS = ("DOWNSTREAM", "UPSTREAM")
 _FAILING_STATUSES = frozenset({"failed", "timeout"})
 
 
-def _pairwise_linking_precision(
+def _pairwise_linking_stats(
     traces: list[LinkedTrace], event_to_payment: dict[str, str]
-) -> float:
+) -> tuple[float, int, int]:
     total_pairs = 0
     correct_pairs = 0
     for trace in traces:
@@ -46,8 +46,16 @@ def _pairwise_linking_precision(
             if pay_a == pay_b:
                 correct_pairs += 1
     if total_pairs == 0:
-        return 1.0
-    return round(correct_pairs / total_pairs, 4)
+        return 1.0, 0, 0
+    false_merges = total_pairs - correct_pairs
+    return round(correct_pairs / total_pairs, 4), false_merges, total_pairs
+
+
+def _pairwise_linking_precision(
+    traces: list[LinkedTrace], event_to_payment: dict[str, str]
+) -> float:
+    precision, _false_merges, _total = _pairwise_linking_stats(traces, event_to_payment)
+    return precision
 
 
 def _manual_lookup_payment(
@@ -250,6 +258,10 @@ def run_benchmark(
     missing_id_rate: float = 0.20,
     seed: int = 42,
     scenario: str = "mixed",
+    guardrail_mode: Literal["strict", "relaxed"] = "strict",
+    fuzzy_margin: float | None = None,
+    min_confidence: float | None = None,
+    auto_merge_enabled: bool | None = None,
 ) -> dict[str, Any]:
     """Run HopTrace vs. Manual Log Search baseline on the same realistic chaos batch.
 
@@ -263,9 +275,29 @@ def run_benchmark(
         scenario=scenario,
     )
     # --- 1. HopTrace Pipeline (Verified Runtime Measurements) ---
+    is_relaxed = guardrail_mode == "relaxed"
+    effective_threshold = (
+        min_confidence
+        if min_confidence is not None
+        else (0.72 if is_relaxed else 0.92)
+    )
+    effective_margin = (
+        fuzzy_margin
+        if fuzzy_margin is not None
+        else (0.18 if is_relaxed else 0.03)
+    )
+    effective_auto_merge = (
+        auto_merge_enabled if auto_merge_enabled is not None else is_relaxed
+    )
+
     pipeline_started = time.perf_counter()
     events = clean_and_normalize(raw_logs)
-    traces = link_events(events)
+    traces = link_events(
+        events,
+        fuzzy_threshold=effective_threshold,
+        fuzzy_margin=effective_margin,
+        auto_merge_ambiguous=effective_auto_merge,
+    )
     timelines = [build_timeline(t) for t in traces]
     verdicts = [detect_root_hop(t) for t in timelines]
     pipeline_total_ms = (time.perf_counter() - pipeline_started) * 1000.0
@@ -274,7 +306,9 @@ def run_benchmark(
     )
     verdicts_by_id = {v.trace_id: v for v in verdicts}
 
-    linking_precision = _pairwise_linking_precision(traces, event_to_payment)
+    linking_precision, false_merges, total_merges = _pairwise_linking_stats(
+        traces, event_to_payment
+    )
     fuzzy_recovered_count = sum(
         1 for t in traces if t.link_method in ("fuzzy", "mixed")
     )
@@ -366,14 +400,19 @@ def run_benchmark(
         "num_payments": num_payments,
         "missing_id_rate": missing_id_rate,
         "seed": seed,
+        "guardrail_mode": guardrail_mode,
         "failed_payments_evaluated": len(failed_labels),
         "hoptrace": {
             "measurement_type": "verified_runtime",
             "root_hop_accuracy": root_hop_accuracy,
             "overall_accuracy": overall_accuracy,
             "linking_precision": linking_precision,
+            "match_rate": linking_precision,
+            "false_merges": false_merges,
+            "total_merges": total_merges,
             "fuzzy_recovered_count": fuzzy_recovered_count,
             "uncertain_count": uncertain_count,
+            "deferred_count": uncertain_count,
             "resolved_rate": resolved_rate,
             "median_triage_time_ms": median_triage_time_ms,
             "pipeline_ms_per_trace": pipeline_ms_per_trace,
@@ -390,8 +429,13 @@ def run_benchmark(
         # Top-level convenience mirrors
         "root_hop_accuracy": root_hop_accuracy,
         "linking_precision": linking_precision,
+        "match_rate": linking_precision,
+        "false_merges": false_merges,
+        "total_merges": total_merges,
         "uncertain_count": uncertain_count,
+        "deferred_count": uncertain_count,
         "resolved_rate": resolved_rate,
+        "gate_02_passed": linking_precision >= 0.95,
         "median_triage_time_ms": median_triage_time_ms,
         "pipeline_ms_per_trace": pipeline_ms_per_trace,
         "manual_baseline_accuracy": manual_baseline_accuracy,

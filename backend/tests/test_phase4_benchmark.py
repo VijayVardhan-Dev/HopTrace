@@ -55,6 +55,34 @@ def test_run_benchmark_outperforms_manual_baseline_with_assumptions() -> None:
     assert any("modeled estimate" in note.lower() for note in report["assumptions"])
 
 
+def test_relaxed_guardrail_exposes_gate_02_tradeoff() -> None:
+    common = {
+        "num_payments": 120,
+        "missing_id_rate": 0.20,
+        "seed": 42,
+        "scenario": "real_world",
+    }
+    strict = run_benchmark(
+        **common,
+        guardrail_mode="strict",
+        fuzzy_margin=0.03,
+        min_confidence=0.92,
+        auto_merge_enabled=False,
+    )
+    relaxed = run_benchmark(
+        **common,
+        guardrail_mode="relaxed",
+        fuzzy_margin=0.18,
+        min_confidence=0.72,
+        auto_merge_enabled=True,
+    )
+
+    assert relaxed["resolved_rate"] > strict["resolved_rate"]
+    assert relaxed["match_rate"] < 0.95
+    assert relaxed["false_merges"] > 0
+    assert relaxed["gate_02_passed"] is False
+
+
 def test_benchmark_and_enriched_traces_endpoints(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -125,17 +125,24 @@ def _partial_id_similarity(a: NormalizedEvent, b: NormalizedEvent) -> float | No
     return best if found else None
 
 
-def _score_fuzzy_pair(a: NormalizedEvent, b: NormalizedEvent) -> float | None:
+def _score_fuzzy_pair(
+    a: NormalizedEvent,
+    b: NormalizedEvent,
+    *,
+    time_window_seconds: float = FUZZY_TIME_WINDOW_SECONDS,
+    amount_tolerance: float = FUZZY_AMOUNT_TOLERANCE,
+    allow_same_hop: bool = False,
+) -> float | None:
     """Compute composite fuzzy similarity in [0.0, 1.0], or None if blocked by guardrails."""
     # Hard guardrails
-    if a.hop == b.hop:
+    if not allow_same_hop and a.hop == b.hop:
         return None
     if a.currency != b.currency:
         return None
-    if abs(a.amount - b.amount) > FUZZY_AMOUNT_TOLERANCE:
+    if abs(a.amount - b.amount) > amount_tolerance:
         return None
     time_diff_s = abs((a.timestamp_utc - b.timestamp_utc).total_seconds())
-    if time_diff_s > FUZZY_TIME_WINDOW_SECONDS:
+    if time_diff_s > time_window_seconds:
         return None
 
     merchant_sim = 1.0 if a.merchant_id == b.merchant_id else 0.0
@@ -148,7 +155,7 @@ def _score_fuzzy_pair(a: NormalizedEvent, b: NormalizedEvent) -> float | None:
         / 100.0
     )
     # Gentle decay across clock-skew tolerance window
-    time_sim = max(0.0, 1.0 - (time_diff_s / (FUZZY_TIME_WINDOW_SECONDS * 1.5)))
+    time_sim = max(0.0, 1.0 - (time_diff_s / (time_window_seconds * 1.5)))
     id_sim = _partial_id_similarity(a, b)
 
     if id_sim is not None:
@@ -184,14 +191,20 @@ def _classify_component(graph: nx.Graph[str], nodes: set[str]) -> tuple[LinkMeth
     return "mixed", confidence
 
 
-def link_events(events: list[NormalizedEvent]) -> list[LinkedTrace]:
+def link_events(
+    events: list[NormalizedEvent],
+    *,
+    fuzzy_threshold: float = FUZZY_MATCH_THRESHOLD,
+    fuzzy_margin: float = FUZZY_MATCH_MIN_MARGIN,
+    auto_merge_ambiguous: bool = False,
+) -> list[LinkedTrace]:
     """Two-stage hybrid linker: exact correlation IDs followed by guarded fuzzy stitching.
 
     Stage 1 (Exact): connects events sharing non-null exact correlation IDs (weight 1.0).
-    Stage 2 (Fuzzy): stitches disjoint partial components across different hops when:
-      - currency matches, amount matches within 0.01, and |dt| <= 12s
-      - composite score >= FUZZY_MATCH_THRESHOLD (0.82)
-      - best candidate beats the second-best competing candidate by >= FUZZY_MATCH_MIN_MARGIN (0.08)
+    Stage 2 (Fuzzy): stitches eligible components when their composite score meets
+    ``fuzzy_threshold``. By default, ambiguous candidates must also beat competing
+    candidates by ``fuzzy_margin`` and may not merge duplicate hops. Relaxed
+    auto-merge mode bypasses those ambiguity guardrails.
     """
     if not events:
         return []
@@ -213,12 +226,12 @@ def link_events(events: list[NormalizedEvent]) -> list[LinkedTrace]:
 
     num_comps = len(initial_components)
     for i in range(num_comps):
-        if len(comp_hops[i]) == 4:
+        if not auto_merge_ambiguous and len(comp_hops[i]) == 4:
             continue
         for j in range(i + 1, num_comps):
-            if len(comp_hops[j]) == 4:
+            if not auto_merge_ambiguous and len(comp_hops[j]) == 4:
                 continue
-            if not comp_hops[i].isdisjoint(comp_hops[j]):
+            if not auto_merge_ambiguous and not comp_hops[i].isdisjoint(comp_hops[j]):
                 continue
 
             best_score = -1.0
@@ -227,12 +240,14 @@ def link_events(events: list[NormalizedEvent]) -> list[LinkedTrace]:
                 ev_a = events_by_id[eid_a]
                 for eid_b in initial_components[j]:
                     ev_b = events_by_id[eid_b]
-                    score = _score_fuzzy_pair(ev_a, ev_b)
+                    score = _score_fuzzy_pair(
+                        ev_a, ev_b, allow_same_hop=auto_merge_ambiguous
+                    )
                     if score is not None and score > best_score:
                         best_score = score
                         best_pair = (eid_a, eid_b)
 
-            if best_pair is not None and best_score >= FUZZY_MATCH_THRESHOLD:
+            if best_pair is not None and best_score >= fuzzy_threshold:
                 pair_best[(i, j)] = (best_score, best_pair[0], best_pair[1])
                 comp_candidates[i].append((best_score, j, best_pair[0], best_pair[1]))
                 comp_candidates[j].append((best_score, i, best_pair[1], best_pair[0]))
@@ -240,16 +255,17 @@ def link_events(events: list[NormalizedEvent]) -> list[LinkedTrace]:
     # Enforce margin guardrail on both endpoints before approving a fuzzy edge
     approved_edges: list[tuple[float, int, int, str, str]] = []
     for (i, j), (score, eid_a, eid_b) in pair_best.items():
-        cands_i = sorted(comp_candidates[i], key=lambda item: item[0], reverse=True)
-        cands_j = sorted(comp_candidates[j], key=lambda item: item[0], reverse=True)
+        if not auto_merge_ambiguous:
+            cands_i = sorted(comp_candidates[i], key=lambda item: item[0], reverse=True)
+            cands_j = sorted(comp_candidates[j], key=lambda item: item[0], reverse=True)
 
-        # Must be top candidate for both components and beat runner-up by margin
-        if cands_i[0][1] != j or cands_j[0][1] != i:
-            continue
-        if len(cands_i) > 1 and (score - cands_i[1][0]) < FUZZY_MATCH_MIN_MARGIN:
-            continue
-        if len(cands_j) > 1 and (score - cands_j[1][0]) < FUZZY_MATCH_MIN_MARGIN:
-            continue
+            # Must be top candidate for both components and beat runner-up by margin
+            if cands_i[0][1] != j or cands_j[0][1] != i:
+                continue
+            if len(cands_i) > 1 and (score - cands_i[1][0]) < fuzzy_margin:
+                continue
+            if len(cands_j) > 1 and (score - cands_j[1][0]) < fuzzy_margin:
+                continue
 
         approved_edges.append((score, i, j, eid_a, eid_b))
 
@@ -268,7 +284,7 @@ def link_events(events: list[NormalizedEvent]) -> list[LinkedTrace]:
         ri, rj = find(i), find(j)
         if ri == rj:
             continue
-        if not merged_hops[ri].isdisjoint(merged_hops[rj]):
+        if not auto_merge_ambiguous and not merged_hops[ri].isdisjoint(merged_hops[rj]):
             continue
         graph.add_edge(eid_a, eid_b, weight=round(score, 4), method="fuzzy")
         parent[rj] = ri

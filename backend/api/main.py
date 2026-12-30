@@ -377,6 +377,10 @@ def get_benchmark(
     num_payments: int = Query(default=120, ge=10, le=2000),
     missing_id_rate: float = Query(default=0.20, ge=0.0, le=1.0),
     seed: int = Query(default=42),
+    guardrail_mode: Literal["strict", "relaxed"] = Query(default="strict"),
+    fuzzy_margin: float | None = Query(default=None, ge=0.0, le=1.0),
+    min_confidence: float | None = Query(default=None, ge=0.0, le=1.0),
+    auto_merge_enabled: bool | None = Query(default=None),
 ) -> dict[str, Any]:
     """Run HopTrace vs. Manual Log Search baseline benchmark on identical chaos data."""
     return run_benchmark(
@@ -384,6 +388,10 @@ def get_benchmark(
         missing_id_rate=missing_id_rate,
         seed=seed,
         scenario=scenario,
+        guardrail_mode=guardrail_mode,
+        fuzzy_margin=fuzzy_margin,
+        min_confidence=min_confidence,
+        auto_merge_enabled=auto_merge_enabled,
     )
 
 

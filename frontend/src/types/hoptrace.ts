@@ -195,19 +195,54 @@ export interface TraceDetailResponse {
   ground_truth: GroundTruthLabel | null;
 }
 
+export type GuardrailMode = "strict" | "relaxed";
+
+export interface GuardrailConfig {
+  mode: GuardrailMode;
+  label: string;
+  description: string;
+  fuzzyMargin: number;
+  minConfidence: number;
+  autoMergeEnabled: boolean;
+}
+
+export const GUARDRAIL_CONFIGS: Record<GuardrailMode, GuardrailConfig> = {
+  strict: {
+    mode: "strict",
+    label: "Safe / Strict",
+    description: "Tight margin & high confidence; blocks ambiguous merges",
+    fuzzyMargin: 0.03,
+    minConfidence: 0.92,
+    autoMergeEnabled: false,
+  },
+  relaxed: {
+    mode: "relaxed",
+    label: "Relaxed",
+    description: "Loose margin & auto-merge enabled; risks false merges",
+    fuzzyMargin: 0.18,
+    minConfidence: 0.72,
+    autoMergeEnabled: true,
+  },
+};
+
 export interface BenchmarkReport {
   scenario: string;
   num_payments: number;
   missing_id_rate: number;
   seed: number;
+  guardrail_mode?: GuardrailMode;
   failed_payments_evaluated: number;
   hoptrace: {
     measurement_type: string;
     root_hop_accuracy: number;
     overall_accuracy: number;
     linking_precision: number;
+    match_rate?: number;
+    false_merges?: number;
+    total_merges?: number;
     fuzzy_recovered_count: number;
     uncertain_count: number;
+    deferred_count?: number;
     resolved_rate: number;
     median_triage_time_ms: number;
     pipeline_ms_per_trace?: number;
@@ -223,8 +258,13 @@ export interface BenchmarkReport {
   };
   root_hop_accuracy: number;
   linking_precision: number;
+  match_rate?: number;
+  false_merges?: number;
+  total_merges?: number;
   uncertain_count: number;
+  deferred_count?: number;
   resolved_rate: number;
+  gate_02_passed?: boolean;
   median_triage_time_ms: number;
   pipeline_ms_per_trace?: number;
   manual_baseline_accuracy: number;

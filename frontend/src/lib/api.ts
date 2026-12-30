@@ -2,6 +2,7 @@ import type {
   AlertsResponse,
   AnalyzeResponse,
   BenchmarkReport,
+  GuardrailMode,
   HealthResponse,
   IngestRequest,
   IngestResponse,
@@ -96,6 +97,10 @@ export function getBenchmark(params: {
   num_payments?: number;
   missing_id_rate?: number;
   seed?: number;
+  guardrail_mode?: GuardrailMode;
+  fuzzy_margin?: number;
+  min_confidence?: number;
+  auto_merge_enabled?: boolean;
 }): Promise<BenchmarkReport> {
   const search = new URLSearchParams();
   if (params.scenario) search.set("scenario", params.scenario);
@@ -106,6 +111,16 @@ export function getBenchmark(params: {
     search.set("missing_id_rate", String(params.missing_id_rate));
   }
   if (params.seed !== undefined) search.set("seed", String(params.seed));
+  if (params.guardrail_mode) search.set("guardrail_mode", params.guardrail_mode);
+  if (params.fuzzy_margin !== undefined) {
+    search.set("fuzzy_margin", String(params.fuzzy_margin));
+  }
+  if (params.min_confidence !== undefined) {
+    search.set("min_confidence", String(params.min_confidence));
+  }
+  if (params.auto_merge_enabled !== undefined) {
+    search.set("auto_merge_enabled", String(params.auto_merge_enabled));
+  }
   const qs = search.toString();
   return requestJson<BenchmarkReport>(`/benchmark${qs ? `?${qs}` : ""}`);
 }
