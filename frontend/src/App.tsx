@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Activity, ArrowRight, Loader2, Sparkles } from "lucide-react";
 import { AnalyticsCharts } from "./components/AnalyticsCharts";
 import { BenchmarkModal } from "./components/BenchmarkModal";
 import {
@@ -7,9 +6,14 @@ import {
   type DemoPreset,
   type DemoPresetId,
 } from "./components/DemoPresetsBar";
+import {
+  ExpressiveLoadingIndicator,
+  ExpressiveShapeBadge,
+} from "./components/ExpressiveShapes";
 import { Header, type HealthState } from "./components/Header";
 import { KpiStrip } from "./components/KpiStrip";
 import { SpikeAlertBanner } from "./components/SpikeAlertBanner";
+import { ThemeDialog } from "./components/ThemeDialog";
 import { TraceInspector } from "./components/TraceInspector";
 import { TraceTable, type TraceFilterTab } from "./components/TraceTable";
 import {
@@ -20,6 +24,12 @@ import {
   simulatePayments,
 } from "./lib/api";
 import { HOP_LABELS, HOP_ORDER } from "./lib/format";
+import {
+  applyM3ETheme,
+  loadThemeSettings,
+  saveThemeSettings,
+  type ThemeSettings,
+} from "./lib/theme";
 import type {
   AttributionHop,
   ScenarioPreset,
@@ -51,7 +61,7 @@ function App() {
     () => new Set()
   );
 
-  // Inspector drawer
+  // Inspector
   const [selectedTraceId, setSelectedTraceId] = useState<string | null>(null);
   const [traceDetail, setTraceDetail] = useState<TraceDetailResponse | null>(
     null
@@ -59,8 +69,37 @@ function App() {
   const [detailLoading, setDetailLoading] = useState<boolean>(false);
   const [detailError, setDetailError] = useState<string | null>(null);
 
-  // Benchmark modal
+  // Benchmark & Theme dialogs
   const [benchmarkOpen, setBenchmarkOpen] = useState<boolean>(false);
+  const [themeOpen, setThemeOpen] = useState<boolean>(false);
+
+  // Theme state (M3 Expressive dynamic palette + light/dark/system)
+  const [themeSettings, setThemeSettings] = useState<ThemeSettings>(() =>
+    loadThemeSettings()
+  );
+  const [isDark, setIsDark] = useState<boolean>(() =>
+    applyM3ETheme(loadThemeSettings())
+  );
+
+  useEffect(() => {
+    setIsDark(applyM3ETheme(themeSettings));
+    saveThemeSettings(themeSettings);
+  }, [themeSettings]);
+
+  useEffect(() => {
+    if (themeSettings.mode !== "system") return;
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const handler = () => setIsDark(applyM3ETheme(themeSettings));
+    mq.addEventListener("change", handler);
+    return () => mq.removeEventListener("change", handler);
+  }, [themeSettings]);
+
+  const handleToggleDark = useCallback(() => {
+    setThemeSettings((prev) => ({
+      ...prev,
+      mode: isDark ? "light" : "dark",
+    }));
+  }, [isDark]);
 
   // Judge demo presets
   const [activePresetId, setActivePresetId] = useState<DemoPresetId | null>(
@@ -227,6 +266,11 @@ function App() {
     setActiveSpikeLabel(
       `Spike: ${HOP_LABELS[alert.dominant_hop]} (${alert.affected_trace_ids.length})`
     );
+    requestAnimationFrame(() => {
+      document
+        .getElementById("trace-table-section")
+        ?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
   }, []);
 
   const handleDismissAlert = useCallback((alertId: string) => {
@@ -254,7 +298,10 @@ function App() {
         return false;
       }
       if (activeTab === "failed") {
-        if (!trace.root_hop || !HOP_ORDER.includes(trace.root_hop as (typeof HOP_ORDER)[number])) {
+        if (
+          !trace.root_hop ||
+          !HOP_ORDER.includes(trace.root_hop as (typeof HOP_ORDER)[number])
+        ) {
           return false;
         }
       } else if (activeTab === "uncertain") {
@@ -281,20 +328,24 @@ function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        if (benchmarkOpen) {
+        if (themeOpen) {
+          setThemeOpen(false);
+        } else if (benchmarkOpen) {
           setBenchmarkOpen(false);
         } else if (selectedTraceId) {
           setSelectedTraceId(null);
         }
         return;
       }
-      if (benchmarkOpen) return;
+      if (benchmarkOpen || themeOpen) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&
         (target.tagName === "INPUT" ||
           target.tagName === "SELECT" ||
-          target.tagName === "TEXTAREA")
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "MD-OUTLINED-TEXT-FIELD" ||
+          target.tagName === "MD-OUTLINED-SELECT")
       ) {
         return;
       }
@@ -318,24 +369,27 @@ function App() {
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [benchmarkOpen, filteredTraces, selectedTraceId, openTrace]);
+  }, [benchmarkOpen, themeOpen, filteredTraces, selectedTraceId, openTrace]);
 
   const hasTraces = (data?.total ?? 0) > 0;
 
   return (
-    <div className="min-h-screen bg-[#F5F5F7] text-[#1D1D1F]">
+    <div className="ht-shell">
       <Header
         health={health}
         scenario={scenario}
         missingIdRate={missingIdRate}
         isRunning={isRunning}
+        isDark={isDark}
+        onOpenTheme={() => setThemeOpen(true)}
+        onToggleDark={handleToggleDark}
         onScenarioChange={setScenario}
         onMissingIdRateChange={setMissingIdRate}
         onRunAndAnalyze={() => void handleRunAndAnalyze()}
         onOpenBenchmark={() => setBenchmarkOpen(true)}
       />
 
-      <main className="mx-auto max-w-7xl space-y-6 px-6 py-6">
+      <main className="ht-main">
         <DemoPresetsBar
           activePresetId={activePresetId}
           runningPresetId={runningPresetId}
@@ -344,73 +398,80 @@ function App() {
         />
 
         {errorBanner && (
-          <div className="rounded-2xl border border-[#C92A2A]/20 bg-[#FDECEC] px-5 py-3 text-[13px] text-[#C92A2A]">
-            {errorBanner}
-          </div>
+          <md-gb-card color="filled" className="ht-error-card" role="alert">
+            <div className="ht-error-inner m3e-body-md">
+              <md-gb-icon className="m3e-icon-filled">error</md-gb-icon>
+              <span>{errorBanner}</span>
+            </div>
+          </md-gb-card>
         )}
 
         {loadingInitial ? (
-          <div className="flex h-72 items-center justify-center gap-2.5 text-[14px] text-[#6E6E73]">
-            <Loader2 className="h-4 w-4 animate-spin text-[#0071E3]" />
-            Loading HopTrace workspace…
+          <div className="ht-loading-state m3e-title-sm">
+            <ExpressiveLoadingIndicator
+              size={64}
+              label="Loading HopTrace workspace"
+            />
+            <span>Loading HopTrace workspace…</span>
           </div>
         ) : !hasTraces ? (
-          <section className="mx-auto mt-12 max-w-2xl rounded-3xl border border-black/[0.06] bg-white px-10 py-14 text-center shadow-[0_4px_24px_rgba(0,0,0,0.04)]">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#1D1D1F] text-white shadow-sm">
-              <Activity className="h-7 w-7" />
-            </div>
-            <h1 className="mt-6 text-[32px] font-semibold tracking-tight text-[#1D1D1F]">
-              Pinpoint every broken hop.
-            </h1>
-            <p className="mx-auto mt-3 max-w-md text-[15px] leading-relaxed text-[#6E6E73]">
-              Generate a realistic multi-hop payment batch with missing IDs,
-              clock skew, retries, and cascading timeouts — then watch HopTrace
-              isolate the root cause in milliseconds.
-            </p>
-
-            <div className="mt-7 flex flex-wrap items-center justify-center gap-2">
-              {HOP_ORDER.map((hop, idx) => (
-                <div key={hop} className="flex items-center gap-2">
-                  <span className="rounded-full bg-[#F5F5F7] px-3 py-1 text-[12px] font-medium text-[#1D1D1F]">
-                    {HOP_LABELS[hop]}
-                  </span>
-                  {idx < HOP_ORDER.length - 1 && (
-                    <ArrowRight className="h-3.5 w-3.5 text-[#86868B]" />
-                  )}
-                </div>
-              ))}
-            </div>
-
-            <div className="mt-9">
-              <button
-                type="button"
-                onClick={() => void handleRunAndAnalyze()}
-                disabled={isRunning}
-                className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-full bg-[#0071E3] px-7 text-[15px] font-medium text-white shadow-sm transition hover:bg-[#0077ED] disabled:cursor-not-allowed disabled:opacity-60"
+          <md-gb-card color="filled" className="ht-hero-card">
+            <section className="ht-hero-inner">
+              <ExpressiveShapeBadge
+                shape="cookie-9"
+                size={88}
+                className="ht-hero-emblem"
               >
-                {isRunning ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Simulating &amp; Analyzing…
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="h-4 w-4" />
-                    Simulate Realistic Payment Batch
-                  </>
-                )}
-              </button>
-            </div>
-          </section>
+                <md-gb-icon className="m3e-icon-filled">hub</md-gb-icon>
+              </ExpressiveShapeBadge>
+
+              <h1 className="ht-hero-title m3e-display-md">
+                Isolate every broken hop.
+              </h1>
+
+              <p className="ht-hero-copy m3e-body-lg">
+                Simulate multi-hop payments with missing IDs, skew, and retries.
+              </p>
+
+              <div className="ht-hero-flow">
+                {HOP_ORDER.map((hop, idx) => (
+                  <div key={hop} className="ht-cell-inline">
+                    <span className="ht-flow-pill m3e-label-lg">
+                      {HOP_LABELS[hop]}
+                    </span>
+                    {idx < HOP_ORDER.length - 1 && (
+                      <md-gb-icon className="ht-flow-arrow" aria-hidden="true">
+                        arrow_forward
+                      </md-gb-icon>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              <md-gb-button
+                color="filled"
+                size="md"
+                disabled={isRunning}
+                onClick={() => {
+                  if (!isRunning) void handleRunAndAnalyze();
+                }}
+              >
+                <md-gb-icon className="m3e-icon-filled">
+                  {isRunning ? "hourglass_top" : "auto_awesome"}
+                </md-gb-icon>
+                <span>{isRunning ? "Running…" : "Simulate batch"}</span>
+              </md-gb-button>
+            </section>
+          </md-gb-card>
         ) : (
           <>
+            <KpiStrip kpis={data!.kpis} />
+
             <SpikeAlertBanner
               alerts={visibleAlerts}
               onInspectSpike={handleInspectSpike}
               onDismiss={handleDismissAlert}
             />
-
-            <KpiStrip kpis={data!.kpis} />
 
             <AnalyticsCharts
               timelineBuckets={data!.timeline_buckets}
@@ -419,22 +480,24 @@ function App() {
               onSelectHop={setSelectedHopFilter}
             />
 
-            <TraceTable
-              traces={filteredTraces}
-              activeTab={activeTab}
-              searchQuery={searchQuery}
-              selectedHopFilter={selectedHopFilter}
-              spikeFilterLabel={activeSpikeLabel}
-              selectedTraceId={selectedTraceId}
-              onTabChange={setActiveTab}
-              onSearchChange={setSearchQuery}
-              onClearHopFilter={() => setSelectedHopFilter(null)}
-              onClearSpikeFilter={() => {
-                setActiveSpikeIds(null);
-                setActiveSpikeLabel(null);
-              }}
-              onSelectTrace={(id) => void openTrace(id)}
-            />
+            <div id="trace-table-section">
+              <TraceTable
+                traces={filteredTraces}
+                activeTab={activeTab}
+                searchQuery={searchQuery}
+                selectedHopFilter={selectedHopFilter}
+                spikeFilterLabel={activeSpikeLabel}
+                selectedTraceId={selectedTraceId}
+                onTabChange={setActiveTab}
+                onSearchChange={setSearchQuery}
+                onClearHopFilter={() => setSelectedHopFilter(null)}
+                onClearSpikeFilter={() => {
+                  setActiveSpikeIds(null);
+                  setActiveSpikeLabel(null);
+                }}
+                onSelectTrace={(id) => void openTrace(id)}
+              />
+            </div>
           </>
         )}
       </main>
@@ -452,6 +515,14 @@ function App() {
         scenario={scenario}
         missingIdRate={missingIdRate}
         onClose={() => setBenchmarkOpen(false)}
+      />
+
+      <ThemeDialog
+        open={themeOpen}
+        isDark={isDark}
+        settings={themeSettings}
+        onChange={setThemeSettings}
+        onClose={() => setThemeOpen(false)}
       />
     </div>
   );

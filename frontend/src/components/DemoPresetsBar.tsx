@@ -1,10 +1,3 @@
-import {
-  AlertTriangle,
-  GitMerge,
-  HelpCircle,
-  Loader2,
-  ShieldAlert,
-} from "lucide-react";
 import type { ScenarioPreset } from "../types/hoptrace";
 
 export type DemoPresetId =
@@ -16,6 +9,7 @@ export type DemoPresetId =
 export interface DemoPreset {
   id: DemoPresetId;
   label: string;
+  icon: string;
   scenario: ScenarioPreset;
   missingIdRate: number;
   seed: number;
@@ -25,35 +19,39 @@ export interface DemoPreset {
 export const DEMO_PRESETS: readonly DemoPreset[] = [
   {
     id: "bank_timeout_spike",
-    label: "Bank Timeout Spike",
+    label: "Bank Spike",
+    icon: "warning",
     scenario: "bank_timeout_spike",
     missingIdRate: 0.2,
     seed: 42,
-    hint: "Triggers < 2 min spike alert banner",
+    hint: "Triggers spike alert",
   },
   {
     id: "missing_id_cascade",
-    label: "20% Missing-ID Cascade",
+    label: "Missing IDs",
+    icon: "call_merge",
     scenario: "missing_id_cascade",
     missingIdRate: 0.2,
     seed: 42,
-    hint: "Highlights fuzzy/mixed stitched traces",
+    hint: "Fuzzy stitched traces",
   },
   {
     id: "fraud_false_positive",
-    label: "Fraud False-Positive",
+    label: "Fraud FP",
+    icon: "gpp_maybe",
     scenario: "fraud_false_positive",
     missingIdRate: 0.2,
     seed: 42,
-    hint: "Traces gateway declines back to fraud_engine",
+    hint: "Gateway decline traced to fraud",
   },
   {
     id: "honest_uncertainty",
-    label: "Honest Uncertainty",
+    label: "Uncertain",
+    icon: "help",
     scenario: "mixed",
     missingIdRate: 0.35,
     seed: 42,
-    hint: "Shows cases where HopTrace refuses to guess",
+    hint: "Honest uncertainty cases",
   },
 ];
 
@@ -64,13 +62,6 @@ interface DemoPresetsBarProps {
   onSelectPreset: (preset: DemoPreset) => void;
 }
 
-function PresetIcon({ id }: { id: DemoPresetId }) {
-  if (id === "bank_timeout_spike") return <AlertTriangle className="h-3.5 w-3.5" />;
-  if (id === "missing_id_cascade") return <GitMerge className="h-3.5 w-3.5" />;
-  if (id === "fraud_false_positive") return <ShieldAlert className="h-3.5 w-3.5" />;
-  return <HelpCircle className="h-3.5 w-3.5" />;
-}
-
 export function DemoPresetsBar({
   activePresetId,
   runningPresetId,
@@ -78,38 +69,40 @@ export function DemoPresetsBar({
   onSelectPreset,
 }: DemoPresetsBarProps) {
   return (
-    <section
-      aria-label="1-Click judge demo presets"
-      className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-black/[0.06] bg-white px-4 py-2.5 shadow-[0_2px_12px_rgba(0,0,0,0.03)]"
-    >
-      <span className="pl-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#86868B]">
-        Judge Demo Presets
-      </span>
+    <section className="ht-presets" aria-label="Demo presets">
+      <span className="ht-presets-label m3e-label-md">Presets</span>
 
-      <div className="flex flex-wrap items-center gap-1.5 rounded-full bg-[#F5F5F7] p-1">
+      <div className="m3e-connected-group" role="group" aria-label="Presets">
         {DEMO_PRESETS.map((preset) => {
           const isActive = activePresetId === preset.id;
           const isLoading = runningPresetId === preset.id;
           return (
-            <button
+            <md-gb-button
               key={preset.id}
-              type="button"
-              title={preset.hint}
+              color={isActive ? "filled" : "tonal"}
+              size="xs"
+              type="toggle"
+              selected={isActive}
               disabled={disabled}
-              onClick={() => onSelectPreset(preset)}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] font-medium transition disabled:cursor-not-allowed disabled:opacity-60 ${
-                isActive
-                  ? "bg-white text-[#0071E3] shadow-[0_1px_3px_rgba(0,0,0,0.08)]"
-                  : "text-[#6E6E73] hover:text-[#1D1D1F]"
-              }`}
+              title={preset.hint}
+              data-active={isActive ? "true" : "false"}
+              aria-pressed={isActive}
+              onClick={() => {
+                if (!disabled) onSelectPreset(preset);
+              }}
             >
-              {isLoading ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0071E3]" />
-              ) : (
-                <PresetIcon id={preset.id} />
-              )}
-              {preset.label}
-            </button>
+              <md-gb-icon
+                className={isActive ? "m3e-icon-filled" : ""}
+                style={{ "--md-icon-size": "16px" } as React.CSSProperties}
+              >
+                {isLoading
+                  ? "progress_activity"
+                  : isActive
+                    ? "check"
+                    : preset.icon}
+              </md-gb-icon>
+              <span>{preset.label}</span>
+            </md-gb-button>
           );
         })}
       </div>

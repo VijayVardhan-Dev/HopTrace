@@ -1,11 +1,9 @@
-import { Clock, Search, X } from "lucide-react";
+import { useEffect, useRef } from "react";
 import {
   HOP_LABELS,
   formatCurrency,
   formatMs,
   formatPercent,
-  linkMethodBadgeClass,
-  rootHopBadgeClass,
 } from "../lib/format";
 import type { AttributionHop, TraceSummaryItem } from "../types/hoptrace";
 
@@ -34,9 +32,24 @@ const FILTER_TABS: readonly { value: TraceFilterTab; label: string }[] = [
   { value: "all", label: "All" },
   { value: "failed", label: "Failed" },
   { value: "uncertain", label: "Uncertain" },
-  { value: "fuzzy", label: "Fuzzy Linked" },
+  { value: "fuzzy", label: "Fuzzy" },
   { value: "healthy", label: "Healthy" },
 ];
+
+type MdTextFieldEl = HTMLElement & { value: string };
+
+function hopPillClass(hop: TraceSummaryItem["root_hop"]): string {
+  if (hop === "none") return "ht-pill ht-pill--success";
+  if (hop === "uncertain") return "ht-pill ht-pill--warning";
+  if (!hop) return "ht-pill ht-pill--neutral";
+  return "ht-pill ht-pill--error";
+}
+
+function linkPillClass(method: TraceSummaryItem["link_method"]): string {
+  if (method === "exact") return "ht-pill ht-pill--neutral";
+  if (method === "fuzzy") return "ht-pill ht-pill--tertiary";
+  return "ht-pill ht-pill--primary";
+}
 
 export function TraceTable({
   traces,
@@ -51,91 +64,120 @@ export function TraceTable({
   onClearSpikeFilter,
   onSelectTrace,
 }: TraceTableProps) {
+  const searchRef = useRef<MdTextFieldEl>(null);
+
+  useEffect(() => {
+    const el = searchRef.current;
+    if (!el) return;
+    if (el.value !== searchQuery) {
+      el.value = searchQuery;
+    }
+    const handleInput = () => {
+      onSearchChange(el.value);
+    };
+    el.addEventListener("input", handleInput);
+    return () => el.removeEventListener("input", handleInput);
+  }, [searchQuery, onSearchChange]);
+
   return (
-    <section className="overflow-hidden rounded-2xl border border-black/[0.06] bg-white shadow-[0_2px_12px_rgba(0,0,0,0.03)]">
-      {/* Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/[0.06] px-6 py-4">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="inline-flex items-center rounded-full bg-[#F5F5F7] p-1">
+    <md-gb-card color="filled" className="ht-section-card" aria-label="Traces">
+      <div className="ht-table-toolbar">
+        <div className="ht-table-filters">
+          {/* Official M3 Expressive Connected Toggle Button Group */}
+          <div
+            className="m3e-connected-group"
+            role="tablist"
+            aria-label="Trace status filters"
+          >
             {FILTER_TABS.map((tab) => {
               const active = activeTab === tab.value;
               return (
-                <button
+                <md-gb-button
                   key={tab.value}
-                  type="button"
+                  color={active ? "filled" : "tonal"}
+                  size="xs"
+                  type="toggle"
+                  selected={active}
+                  data-active={active ? "true" : "false"}
+                  role="tab"
+                  aria-selected={active}
                   onClick={() => onTabChange(tab.value)}
-                  className={`cursor-pointer rounded-full px-3.5 py-1 text-[12px] font-medium transition ${
-                    active
-                      ? "bg-white text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.08)]"
-                      : "text-[#6E6E73] hover:text-[#1D1D1F]"
-                  }`}
                 >
-                  {tab.label}
-                </button>
+                  {active && (
+                    <md-gb-icon
+                      className="m3e-icon-filled"
+                      style={{ "--md-icon-size": "16px" } as React.CSSProperties}
+                    >
+                      check
+                    </md-gb-icon>
+                  )}
+                  <span>{tab.label}</span>
+                </md-gb-button>
               );
             })}
           </div>
 
           {selectedHopFilter && (
-            <button
-              type="button"
+            <md-gb-button
+              color="outlined"
+              size="xs"
               onClick={onClearHopFilter}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[#EBF3FE] px-3 py-1 text-[12px] font-medium text-[#0071E3] transition hover:bg-[#dcebff]"
             >
-              Hop: {HOP_LABELS[selectedHopFilter]}
-              <X className="h-3 w-3" />
-            </button>
+              <span>Hop: {HOP_LABELS[selectedHopFilter]}</span>
+              <md-gb-icon
+                style={{ "--md-icon-size": "16px" } as React.CSSProperties}
+              >
+                close
+              </md-gb-icon>
+            </md-gb-button>
           )}
 
           {spikeFilterLabel && (
-            <button
-              type="button"
+            <md-gb-button
+              color="outlined"
+              size="xs"
               onClick={onClearSpikeFilter}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[#FDECEC] px-3 py-1 text-[12px] font-medium text-[#C92A2A] transition hover:bg-[#fadada]"
             >
-              {spikeFilterLabel}
-              <X className="h-3 w-3" />
-            </button>
+              <span>{spikeFilterLabel}</span>
+              <md-gb-icon
+                style={{ "--md-icon-size": "16px" } as React.CSSProperties}
+              >
+                close
+              </md-gb-icon>
+            </md-gb-button>
           )}
         </div>
 
-        <div className="flex items-center gap-3">
-          <span className="hidden text-[11px] text-[#86868B] md:inline">
-            Use ↑ / ↓ to inspect · Esc to close
-          </span>
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#86868B]" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Search trace or merchant…"
-              className="h-8 w-56 rounded-full border border-black/[0.08] bg-[#F5F5F7]/70 pl-8 pr-3 text-[12px] text-[#1D1D1F] placeholder-[#86868B] outline-none transition focus:border-[#0071E3] focus:bg-white focus:ring-2 focus:ring-[#0071E3]/15"
-            />
-          </div>
+        <div className="ht-search-area">
+          <md-outlined-text-field
+            ref={searchRef}
+            className="ht-search-field"
+            type="search"
+            value={searchQuery}
+            placeholder="Search trace or merchant"
+            aria-label="Search trace or merchant"
+          >
+            <md-icon slot="leading-icon">search</md-icon>
+          </md-outlined-text-field>
         </div>
       </div>
 
-      {/* Table */}
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[760px] text-left">
+      <div className="ht-table-scroll">
+        <table className="ht-data-table">
           <thead>
-            <tr className="border-b border-black/[0.05] text-[11px] font-semibold uppercase tracking-[0.05em] text-[#86868B]">
-              <th className="px-6 py-3">Trace ID</th>
-              <th className="px-4 py-3">Merchant &amp; Amount</th>
-              <th className="px-4 py-3">Link Method</th>
-              <th className="px-4 py-3">Root Hop</th>
-              <th className="px-4 py-3 text-right">Confidence</th>
-              <th className="px-6 py-3 text-right">Triage Time</th>
+            <tr className="m3e-label-md">
+              <th>Trace</th>
+              <th>Merchant</th>
+              <th>Link</th>
+              <th>Root hop</th>
+              <th>Conf</th>
+              <th>Time</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-black/[0.04]">
+          <tbody className="m3e-body-md">
             {traces.length === 0 ? (
               <tr>
-                <td
-                  colSpan={6}
-                  className="px-6 py-12 text-center text-[13px] text-[#86868B]"
-                >
+                <td colSpan={6} className="ht-table-empty m3e-body-lg">
                   No traces match the current filter.
                 </td>
               </tr>
@@ -148,59 +190,58 @@ export function TraceTable({
                 return (
                   <tr
                     key={trace.trace_id}
+                    aria-selected={isSelected}
                     onClick={() => onSelectTrace(trace.trace_id)}
-                    className={`cursor-pointer transition ${
-                      isSelected ? "bg-[#EBF3FE]/70" : "hover:bg-[#F5F5F7]/70"
-                    }`}
                   >
-                    <td className="px-6 py-3.5">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-[12px] font-medium text-[#1D1D1F]">
-                          {trace.trace_id}
-                        </span>
+                    <td>
+                      <div className="ht-cell-inline">
+                        <span className="ht-mono">{trace.trace_id}</span>
                         {trace.has_clock_skew && (
                           <span
+                            className="ht-pill ht-pill--warning m3e-label-sm"
                             title="Clock skew detected across hops"
-                            className="inline-flex items-center gap-0.5 rounded-full bg-[#FFF6DF] px-1.5 py-0.5 text-[10px] font-medium text-[#9A6700]"
                           >
-                            <Clock className="h-2.5 w-2.5" />
+                            <md-gb-icon
+                              className="m3e-icon-filled"
+                              style={
+                                { "--md-icon-size": "14px" } as React.CSSProperties
+                              }
+                            >
+                              schedule
+                            </md-gb-icon>
                             Skew
                           </span>
                         )}
                       </div>
                     </td>
-                    <td className="px-4 py-3.5">
-                      <div className="flex items-baseline gap-2.5">
-                        <span className="text-[13px] font-medium text-[#1D1D1F]">
+                    <td>
+                      <div className="ht-cell-stack">
+                        <span className="m3e-title-sm">
                           {trace.merchant_id ?? "—"}
                         </span>
-                        <span className="tabular-nums text-[12px] text-[#6E6E73]">
+                        <span className="ht-cell-muted ht-tabular m3e-body-sm">
                           {formatCurrency(trace.amount, trace.currency)}
                         </span>
                       </div>
                     </td>
-                    <td className="px-4 py-3.5">
+                    <td>
                       <span
-                        className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium capitalize ${linkMethodBadgeClass(
-                          trace.link_method
-                        )}`}
+                        className={`${linkPillClass(trace.link_method)} m3e-label-md`}
                       >
                         {trace.link_method}
                       </span>
                     </td>
-                    <td className="px-4 py-3.5">
+                    <td>
                       <span
-                        className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium ${rootHopBadgeClass(
-                          trace.root_hop
-                        )}`}
+                        className={`${hopPillClass(trace.root_hop)} m3e-label-md`}
                       >
                         {hopLabel}
                       </span>
                     </td>
-                    <td className="px-4 py-3.5 text-right tabular-nums text-[13px] font-medium text-[#1D1D1F]">
+                    <td className="ht-tabular m3e-label-md">
                       {formatPercent(trace.verdict_confidence, 0)}
                     </td>
-                    <td className="px-6 py-3.5 text-right tabular-nums text-[12px] text-[#6E6E73]">
+                    <td className="ht-tabular ht-mono m3e-body-sm">
                       {formatMs(trace.triage_time_ms)}
                     </td>
                   </tr>
@@ -210,6 +251,6 @@ export function TraceTable({
           </tbody>
         </table>
       </div>
-    </section>
+    </md-gb-card>
   );
 }

@@ -1,7 +1,9 @@
+import { useMemo } from "react";
 import {
-  Area,
-  AreaChart,
-  CartesianGrid,
+  Bar,
+  BarChart,
+  Cell,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -13,6 +15,7 @@ import type {
   HopBreakdownItem,
   TimelineBucket,
 } from "../types/hoptrace";
+import { ExpressiveWavyProgress } from "./ExpressiveShapes";
 
 interface AnalyticsChartsProps {
   timelineBuckets: TimelineBucket[];
@@ -21,51 +24,68 @@ interface AnalyticsChartsProps {
   onSelectHop: (hop: AttributionHop | null) => void;
 }
 
-const HOP_BAR_COLORS: Record<AttributionHop, string> = {
-  checkout: "#0071E3",
-  payment_gateway: "#5856D6",
-  fraud_engine: "#FF9500",
-  bank_api: "#D93025",
-  uncertain: "#9A6700",
-};
+interface ChartDatum extends TimelineBucket {
+  issues: number;
+  isSpike: boolean;
+}
 
 interface CustomTooltipProps {
   active?: boolean;
-  label?: string;
-  payload?: Array<{
-    name: string;
-    value: number;
-    color: string;
-  }>;
+  payload?: Array<{ payload: ChartDatum }>;
 }
 
-function TimelineTooltip({ active, label, payload }: CustomTooltipProps) {
+function TimelineTooltip({ active, payload }: CustomTooltipProps) {
   if (!active || !payload || payload.length === 0) return null;
+  const d = payload[0].payload;
   return (
-    <div className="rounded-xl border border-black/[0.08] bg-white/95 px-3.5 py-2.5 shadow-[0_8px_24px_rgba(0,0,0,0.08)] backdrop-blur">
-      <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-[#86868B]">
-        {label} UTC
-      </p>
-      <div className="space-y-1">
-        {payload.map((entry) => (
-          <div
-            key={entry.name}
-            className="flex items-center justify-between gap-4 text-[12px]"
-          >
-            <span className="flex items-center gap-1.5 text-[#6E6E73]">
-              <span
-                className="h-2 w-2 rounded-full"
-                style={{ backgroundColor: entry.color }}
-              />
-              {entry.name}
-            </span>
-            <span className="tabular-nums font-semibold text-[#1D1D1F]">
-              {entry.value}
-            </span>
-          </div>
-        ))}
+    <div className="ht-tooltip m3e-body-sm">
+      <p className="m3e-label-md ht-mono">{d.bucket_label} UTC</p>
+      <div className="ht-tooltip-row">
+        <span>Failed</span>
+        <strong className="ht-tabular">{d.failed}</strong>
+      </div>
+      <div className="ht-tooltip-row">
+        <span>Uncertain</span>
+        <strong className="ht-tabular">{d.uncertain}</strong>
       </div>
     </div>
+  );
+}
+
+/**
+ * Custom pill-bar top stamp inspired by Material 3 Expressive "Steps" chart:
+ * peaks/spikes receive a soft-burst emblem right inside the top of the pill bar.
+ */
+function SpikeStampLabel(props: {
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+  index?: number;
+  data: ChartDatum[];
+}) {
+  const { x = 0, y = 0, width = 0, height = 0, index = -1, data } = props;
+  const datum = data[index];
+  if (!datum || !datum.isSpike || height < 28) return null;
+  const cx = x + width / 2;
+  const cy = y + 18;
+  return (
+    <g transform={`translate(${cx}, ${cy})`} aria-hidden="true">
+      <circle
+        r={11}
+        fill="var(--md-sys-color-surface-container-lowest)"
+        opacity={0.94}
+      />
+      <text
+        textAnchor="middle"
+        dominantBaseline="central"
+        fontSize={12}
+        fontWeight={700}
+        fill="var(--md-sys-color-tertiary)"
+      >
+        !
+      </text>
+    </g>
   );
 }
 
@@ -75,152 +95,197 @@ export function AnalyticsCharts({
   selectedHop,
   onSelectHop,
 }: AnalyticsChartsProps) {
-  const maxCount = Math.max(1, ...hopBreakdown.map((item) => item.count));
+  const { chartData, totalIssues, avgIssues, peakThreshold } = useMemo(() => {
+    const raw = timelineBuckets.map((b) => ({
+      ...b,
+      issues: b.failed + b.uncertain,
+    }));
+    const total = raw.reduce((acc, r) => acc + r.issues, 0);
+    const avg = raw.length > 0 ? total / raw.length : 0;
+    const maxVal = Math.max(0, ...raw.map((r) => r.issues));
+    const threshold = Math.max(3, Math.ceil(avg * 1.45));
+    const data: ChartDatum[] = raw.map((r) => ({
+      ...r,
+      isSpike: maxVal > 0 && r.issues >= threshold,
+    }));
+    return {
+      chartData: data,
+      totalIssues: total,
+      avgIssues: avg,
+      peakThreshold: threshold,
+    };
+  }, [timelineBuckets]);
 
   return (
-    <section className="grid grid-cols-1 gap-4 lg:grid-cols-5">
-      {/* Failure Timeline — 60% width */}
-      <div className="rounded-2xl border border-black/[0.06] bg-white p-6 shadow-[0_2px_12px_rgba(0,0,0,0.03)] lg:col-span-3">
-        <div className="mb-5 flex items-center justify-between">
-          <div>
-            <h2 className="text-[16px] font-semibold tracking-tight text-[#1D1D1F]">
-              Failure Timeline
-            </h2>
-            <p className="mt-0.5 text-[12px] text-[#86868B]">
-              Failed and uncertain traces across simulated time buckets
-            </p>
+    <section className="ht-analytics-grid" aria-label="Analytics overview">
+      {/* HERO MOMENT #2: M3 Expressive "Steps"-style Pill-Bar Chart */}
+      <md-gb-card color="filled" className="ht-section-card ht-chart-card">
+        <div className="ht-card-header">
+          <div className="ht-chart-headline">
+            <span className="m3e-title-md">Timeline</span>
+            <div className="ht-chart-stat">
+              <span className="m3e-display-sm ht-tabular">{totalIssues}</span>
+              <span className="m3e-label-md ht-cell-muted">
+                issues · avg {avgIssues.toFixed(1)}/bucket
+              </span>
+            </div>
           </div>
-          <div className="flex items-center gap-4 text-[11px] font-medium text-[#6E6E73]">
-            <span className="flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-[#D93025]" />
-              Failed
+
+          <div className="ht-legend m3e-label-sm">
+            <span className="ht-legend-item">
+              <span
+                className="ht-legend-swatch"
+                style={{ backgroundColor: "var(--md-sys-color-primary)" }}
+              />
+              Normal
             </span>
-            <span className="flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-[#0071E3]" />
-              Uncertain
+            <span className="ht-legend-item">
+              <span
+                className="ht-legend-swatch"
+                style={{ backgroundColor: "var(--md-sys-color-tertiary)" }}
+              />
+              Spike
             </span>
           </div>
         </div>
 
-        <div className="h-[220px] w-full">
+        <div className="ht-chart-box">
           <ResponsiveContainer width="100%" height="100%">
-            <AreaChart
-              data={timelineBuckets}
-              margin={{ top: 6, right: 8, left: -24, bottom: 0 }}
+            <BarChart
+              data={chartData}
+              margin={{ top: 18, right: 4, left: 8, bottom: 0 }}
+              barCategoryGap="24%"
             >
-              <defs>
-                <linearGradient id="failedFill" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#D93025" stopOpacity={0.18} />
-                  <stop offset="95%" stopColor="#D93025" stopOpacity={0.01} />
-                </linearGradient>
-                <linearGradient id="uncertainFill" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#0071E3" stopOpacity={0.16} />
-                  <stop offset="95%" stopColor="#0071E3" stopOpacity={0.01} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid
-                stroke="#E5E5EA"
-                strokeDasharray="3 3"
-                vertical={false}
-              />
               <XAxis
                 dataKey="bucket_label"
                 axisLine={false}
                 tickLine={false}
-                tick={{ fill: "#86868B", fontSize: 11 }}
+                tick={{
+                  fill: "var(--md-sys-color-on-surface-variant)",
+                  fontSize: 11,
+                  fontFamily: "Google Sans Flex, Roboto Flex, sans-serif",
+                }}
               />
               <YAxis
+                orientation="right"
                 allowDecimals={false}
                 axisLine={false}
                 tickLine={false}
-                tick={{ fill: "#86868B", fontSize: 11 }}
+                tick={{
+                  fill: "var(--md-sys-color-on-surface-variant)",
+                  fontSize: 11,
+                  fontFamily: "Google Sans Flex, Roboto Flex, sans-serif",
+                }}
               />
-              <Tooltip content={<TimelineTooltip />} />
-              <Area
-                type="monotone"
-                dataKey="failed"
-                name="Failed"
-                stroke="#D93025"
-                strokeWidth={2}
-                fill="url(#failedFill)"
-                activeDot={{ r: 4, strokeWidth: 0, fill: "#D93025" }}
+              <ReferenceLine
+                y={peakThreshold}
+                stroke="var(--md-sys-color-outline-variant)"
+                strokeDasharray="4 4"
+                strokeWidth={1.5}
               />
-              <Area
-                type="monotone"
-                dataKey="uncertain"
-                name="Uncertain"
-                stroke="#0071E3"
-                strokeWidth={1.75}
-                fill="url(#uncertainFill)"
-                activeDot={{ r: 4, strokeWidth: 0, fill: "#0071E3" }}
+              <Tooltip
+                cursor={{
+                  fill: "var(--md-sys-color-surface-container-high)",
+                  radius: 16,
+                }}
+                content={<TimelineTooltip />}
               />
-            </AreaChart>
+              <Bar
+                dataKey="issues"
+                radius={[999, 999, 999, 999]}
+                maxBarSize={48}
+                animationDuration={650}
+                animationEasing="ease-out"
+                label={(labelProps) => (
+                  <SpikeStampLabel
+                    x={Number(labelProps.x ?? 0)}
+                    y={Number(labelProps.y ?? 0)}
+                    width={Number(labelProps.width ?? 0)}
+                    height={Number(labelProps.height ?? 0)}
+                    index={labelProps.index}
+                    data={chartData}
+                  />
+                )}
+              >
+                {chartData.map((entry, idx) => (
+                  <Cell
+                    key={`bar-${idx}`}
+                    fill={
+                      entry.isSpike
+                        ? "var(--md-sys-color-tertiary)"
+                        : "var(--md-sys-color-primary)"
+                    }
+                    opacity={entry.issues === 0 ? 0.25 : 1}
+                  />
+                ))}
+              </Bar>
+            </BarChart>
           </ResponsiveContainer>
         </div>
-      </div>
+      </md-gb-card>
 
-      {/* Root-Hop Attribution — 40% width */}
-      <div className="rounded-2xl border border-black/[0.06] bg-white p-6 shadow-[0_2px_12px_rgba(0,0,0,0.03)] lg:col-span-2">
-        <div className="mb-5 flex items-start justify-between gap-2">
-          <div>
-            <h2 className="text-[16px] font-semibold tracking-tight text-[#1D1D1F]">
-              Root-Hop Attribution
-            </h2>
-            <p className="mt-0.5 text-[12px] text-[#86868B]">
-              Click a hop to filter traces below
-            </p>
-          </div>
+      <md-gb-card color="filled" className="ht-section-card">
+        <div className="ht-card-header">
+          <h2 className="m3e-title-md">Root hops</h2>
           {selectedHop && (
-            <button
-              type="button"
+            <md-gb-button
+              color="tonal"
+              size="xs"
               onClick={() => onSelectHop(null)}
-              className="cursor-pointer text-[12px] font-medium text-[#0071E3] hover:underline"
             >
-              Clear
-            </button>
+              <md-gb-icon>close</md-gb-icon>
+              <span>Clear</span>
+            </md-gb-button>
           )}
         </div>
 
-        <div className="space-y-3.5">
+        {/* Official M3E Segmented List — calm bar normally, wavy spring when selected */}
+        <md-gb-list segmented className="ht-segmented-list">
           {hopBreakdown.map((item) => {
             const isActive = selectedHop === item.hop;
-            const widthPct = item.count > 0 ? Math.max(4, (item.count / maxCount) * 100) : 0;
             return (
-              <button
+              <md-gb-list-item
                 key={item.hop}
-                type="button"
+                checked={isActive}
+                aria-pressed={isActive}
                 onClick={() => onSelectHop(isActive ? null : item.hop)}
-                className={`group block w-full cursor-pointer rounded-xl px-2.5 py-2 text-left transition ${
-                  isActive
-                    ? "bg-[#EBF3FE] ring-1 ring-[#0071E3]/30"
-                    : "hover:bg-[#F5F5F7]"
-                }`}
               >
-                <div className="mb-1.5 flex items-center justify-between text-[13px]">
-                  <span className="font-medium text-[#1D1D1F]">
-                    {HOP_LABELS[item.hop]}
-                  </span>
-                  <span className="tabular-nums text-[12px] text-[#6E6E73]">
-                    <strong className="font-semibold text-[#1D1D1F]">
-                      {item.count}
-                    </strong>{" "}
-                    ({formatPercent(item.share, 0)})
-                  </span>
+                <div className="ht-hop-row">
+                  <div className="ht-hop-row-head">
+                    <span className="m3e-title-sm">
+                      {HOP_LABELS[item.hop]}
+                    </span>
+                    <span className="m3e-label-md ht-tabular">
+                      {item.count}{" "}
+                      <span className="ht-cell-muted">
+                        ({formatPercent(item.share, 0)})
+                      </span>
+                    </span>
+                  </div>
+                  {isActive ? (
+                    <ExpressiveWavyProgress
+                      value={item.share}
+                      tone={item.hop === "uncertain" ? "warning" : "primary"}
+                      height={10}
+                      label={`${HOP_LABELS[item.hop]} share`}
+                    />
+                  ) : (
+                    <div className="m3e-pill-meter" aria-hidden="true">
+                      <div
+                        className="m3e-pill-meter-fill"
+                        data-tone={
+                          item.hop === "uncertain" ? "warning" : "primary"
+                        }
+                        style={{ width: `${Math.max(4, item.share * 100)}%` }}
+                      />
+                    </div>
+                  )}
                 </div>
-                <div className="h-2 w-full overflow-hidden rounded-full bg-[#F5F5F7]">
-                  <div
-                    className="h-full rounded-full transition-all duration-300"
-                    style={{
-                      width: `${widthPct}%`,
-                      backgroundColor: HOP_BAR_COLORS[item.hop],
-                    }}
-                  />
-                </div>
-              </button>
+              </md-gb-list-item>
             );
           })}
-        </div>
-      </div>
+        </md-gb-list>
+      </md-gb-card>
     </section>
   );
 }

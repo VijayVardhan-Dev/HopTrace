@@ -1,6 +1,6 @@
-import { CheckCircle2 } from "lucide-react";
 import { formatMs, formatPercent } from "../lib/format";
 import type { TraceKPIs } from "../types/hoptrace";
+import { ExpressiveShapeBadge, ExpressiveWavyRing } from "./ExpressiveShapes";
 
 interface KpiStripProps {
   kpis: TraceKPIs;
@@ -9,93 +9,131 @@ interface KpiStripProps {
 export function KpiStrip({ kpis }: KpiStripProps) {
   const failedShare =
     kpis.total_traces > 0 ? kpis.failed_traces / kpis.total_traces : 0;
+  const accuracy = kpis.root_hop_accuracy ?? 0;
   const accuracyMet =
     kpis.root_hop_accuracy !== null && kpis.root_hop_accuracy >= 0.85;
   const resolvedPct =
-    kpis.resolved_rate !== null ? formatPercent(kpis.resolved_rate, 1) : "—";
-  const uncertainPct =
-    kpis.resolved_rate !== null
-      ? formatPercent(Math.max(0, 1 - kpis.resolved_rate), 1)
-      : "—";
+    kpis.resolved_rate !== null ? formatPercent(kpis.resolved_rate, 0) : "—";
 
   return (
-    <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      {/* Failed Payments */}
-      <div className="rounded-2xl border border-black/[0.06] bg-white p-6 shadow-[0_2px_12px_rgba(0,0,0,0.03)]">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#86868B]">
-          Failed Payments
-        </p>
-        <div className="mt-2 flex items-baseline gap-2">
-          <span className="tabular-nums text-[34px] font-semibold leading-none tracking-tight text-[#1D1D1F]">
-            {kpis.failed_traces}
-          </span>
-          <span className="tabular-nums text-[13px] font-medium text-[#6E6E73]">
-            / {kpis.total_traces}
-          </span>
-        </div>
-        <p className="mt-3 tabular-nums text-[12px] text-[#6E6E73]">
-          {formatPercent(failedShare, 1)} of total traces
-          {kpis.uncertain_traces > 0
-            ? ` · ${kpis.uncertain_traces} uncertain`
-            : ""}
-        </p>
-      </div>
-
-      {/* Root-Hop Accuracy */}
-      <div className="rounded-2xl border border-black/[0.06] bg-white p-6 shadow-[0_2px_12px_rgba(0,0,0,0.03)]">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#86868B]">
-          Root-Hop Accuracy
-        </p>
-        <div className="mt-2 flex items-baseline gap-2">
-          <span className="tabular-nums text-[34px] font-semibold leading-none tracking-tight text-[#1D1D1F]">
-            {formatPercent(kpis.root_hop_accuracy, 1)}
-          </span>
-        </div>
-        <div className="mt-3 flex flex-wrap items-center gap-1.5">
-          {accuracyMet ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-[#EBF7EE] px-2.5 py-0.5 text-[11px] font-medium text-[#1D7A3A]">
-              <CheckCircle2 className="h-3 w-3" />
-              Target ≥ 85%
+    <section className="ht-kpi-grid" aria-label="Key metrics">
+      {/* HERO MOMENT #1: Single vibrant primary card with wavy circular ring (inspired by Feeding times + Breathing) */}
+      <md-gb-card color="filled" className="m3e-kpi-card m3e-kpi-hero">
+        <div className="ht-kpi-hero-inner">
+          <div className="ht-kpi-hero-text">
+            <span className="m3e-label-lg ht-kpi-hero-label">Accuracy</span>
+            <p className="ht-kpi-value m3e-hero-num ht-tabular">
+              {formatPercent(kpis.root_hop_accuracy, 1)}
+            </p>
+            <span className="ht-hero-status m3e-label-sm">
+              <md-gb-icon
+                className="m3e-icon-filled"
+                style={{ "--md-icon-size": "14px" } as React.CSSProperties}
+              >
+                {accuracyMet ? "verified" : "flag"}
+              </md-gb-icon>
+              {accuracyMet ? "≥85% met" : "Target ≥85%"} · {resolvedPct} resolved
             </span>
-          ) : (
-            <span className="text-[12px] text-[#6E6E73]">Target ≥ 85%</span>
-          )}
-          <span className="tabular-nums text-[11px] text-[#6E6E73]">
-            {resolvedPct} resolved · {uncertainPct} uncertain
-          </span>
-        </div>
-      </div>
+          </div>
 
-      {/* Linking Precision */}
-      <div className="rounded-2xl border border-black/[0.06] bg-white p-6 shadow-[0_2px_12px_rgba(0,0,0,0.03)]">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#86868B]">
-          Linking Precision
-        </p>
-        <div className="mt-2 flex items-baseline gap-2">
-          <span className="tabular-nums text-[34px] font-semibold leading-none tracking-tight text-[#1D1D1F]">
+          <ExpressiveWavyRing
+            value={accuracy}
+            size={84}
+            strokeWidth={6}
+            label="Root-hop accuracy"
+          >
+            <md-gb-icon
+              className="m3e-icon-filled"
+              style={{ "--md-icon-size": "24px" } as React.CSSProperties}
+            >
+              track_changes
+            </md-gb-icon>
+          </ExpressiveWavyRing>
+        </div>
+      </md-gb-card>
+
+      {/* Calm harmonious neutral tonal cards with subtle geometric shape accents */}
+      <md-gb-card color="filled" className="m3e-kpi-card m3e-kpi-calm">
+        <div className="ht-kpi-inner">
+          <div className="ht-kpi-top">
+            <h3 className="m3e-label-lg">Failed</h3>
+            <ExpressiveShapeBadge
+              shape="soft-burst"
+              size={38}
+              className="ht-kpi-shape ht-kpi-shape--error"
+            >
+              <md-gb-icon
+                className="m3e-icon-filled"
+                style={{ "--md-icon-size": "18px" } as React.CSSProperties}
+              >
+                report
+              </md-gb-icon>
+            </ExpressiveShapeBadge>
+          </div>
+          <p className="ht-kpi-value ht-tabular">
+            <span className="m3e-kpi-num">{kpis.failed_traces}</span>
+            <span className="ht-kpi-denom m3e-title-md">
+              /{kpis.total_traces}
+            </span>
+          </p>
+          <p className="ht-kpi-meta m3e-label-sm">
+            {formatPercent(failedShare, 0)}
+            {kpis.uncertain_traces > 0
+              ? ` · ${kpis.uncertain_traces} unc.`
+              : ""}
+          </p>
+        </div>
+      </md-gb-card>
+
+      <md-gb-card color="filled" className="m3e-kpi-card m3e-kpi-calm">
+        <div className="ht-kpi-inner">
+          <div className="ht-kpi-top">
+            <h3 className="m3e-label-lg">Precision</h3>
+            <ExpressiveShapeBadge
+              shape="clover-4"
+              size={38}
+              className="ht-kpi-shape ht-kpi-shape--secondary"
+            >
+              <md-gb-icon
+                className="m3e-icon-filled"
+                style={{ "--md-icon-size": "18px" } as React.CSSProperties}
+              >
+                call_merge
+              </md-gb-icon>
+            </ExpressiveShapeBadge>
+          </div>
+          <p className="ht-kpi-value ht-tabular m3e-kpi-num">
             {formatPercent(kpis.linking_precision, 1)}
-          </span>
+          </p>
+          <p className="ht-kpi-meta m3e-label-sm">
+            {kpis.fuzzy_recovered_count} fuzzy recovered
+          </p>
         </div>
-        <p className="mt-3 tabular-nums text-[12px] text-[#0071E3]">
-          {kpis.fuzzy_recovered_count} fuzzy-recovered trace
-          {kpis.fuzzy_recovered_count === 1 ? "" : "s"}
-        </p>
-      </div>
+      </md-gb-card>
 
-      {/* Median Triage Time */}
-      <div className="rounded-2xl border border-black/[0.06] bg-white p-6 shadow-[0_2px_12px_rgba(0,0,0,0.03)]">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#86868B]">
-          Median Triage Time
-        </p>
-        <div className="mt-2 flex items-baseline gap-2">
-          <span className="tabular-nums text-[34px] font-semibold leading-none tracking-tight text-[#1D1D1F]">
+      <md-gb-card color="filled" className="m3e-kpi-card m3e-kpi-calm">
+        <div className="ht-kpi-inner">
+          <div className="ht-kpi-top">
+            <h3 className="m3e-label-lg">Triage</h3>
+            <ExpressiveShapeBadge
+              shape="slanted"
+              size={38}
+              className="ht-kpi-shape ht-kpi-shape--tertiary"
+            >
+              <md-gb-icon
+                className="m3e-icon-filled"
+                style={{ "--md-icon-size": "18px" } as React.CSSProperties}
+              >
+                bolt
+              </md-gb-icon>
+            </ExpressiveShapeBadge>
+          </div>
+          <p className="ht-kpi-value ht-tabular m3e-kpi-num">
             {formatMs(kpis.median_triage_time_ms)}
-          </span>
+          </p>
+          <p className="ht-kpi-meta m3e-label-sm">Target &lt;30s</p>
         </div>
-        <p className="mt-3 text-[12px] text-[#6E6E73]">
-          Target &lt; 30s per incident
-        </p>
-      </div>
+      </md-gb-card>
     </section>
   );
 }

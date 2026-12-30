@@ -1,8 +1,11 @@
-import { useEffect, useState } from "react";
-import { Info, Loader2, X, Zap } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { getBenchmark } from "../lib/api";
 import { formatMs, formatPercent } from "../lib/format";
 import type { BenchmarkReport, ScenarioPreset } from "../types/hoptrace";
+import {
+  ExpressiveLoadingIndicator,
+  ExpressiveShapeBadge,
+} from "./ExpressiveShapes";
 
 interface BenchmarkModalProps {
   open: boolean;
@@ -11,15 +14,36 @@ interface BenchmarkModalProps {
   onClose: () => void;
 }
 
+type MdDialogEl = HTMLElement & { open: boolean };
+
 export function BenchmarkModal({
   open,
   scenario,
   missingIdRate,
   onClose,
 }: BenchmarkModalProps) {
+  const dialogRef = useRef<MdDialogEl>(null);
   const [report, setReport] = useState<BenchmarkReport | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const el = dialogRef.current;
+    if (!el) return;
+    if (open && !el.open) {
+      el.open = true;
+    } else if (!open && el.open) {
+      el.open = false;
+    }
+  }, [open]);
+
+  useEffect(() => {
+    const el = dialogRef.current;
+    if (!el) return;
+    const handleClosed = () => onClose();
+    el.addEventListener("closed", handleClosed);
+    return () => el.removeEventListener("closed", handleClosed);
+  }, [onClose]);
 
   useEffect(() => {
     if (!open) return;
@@ -50,169 +74,159 @@ export function BenchmarkModal({
     };
   }, [open, scenario, missingIdRate]);
 
-  if (!open) return null;
+  const closeDialog = () => {
+    if (dialogRef.current) dialogRef.current.open = false;
+    else onClose();
+  };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      role="dialog"
-      aria-modal="true"
+    <md-dialog
+      ref={dialogRef}
+      className="ht-dialog"
       aria-label="HopTrace vs Manual Log Search Benchmark"
     >
-      <div
-        className="fixed inset-0 bg-black/25 backdrop-blur-[3px]"
-        onClick={onClose}
-      />
-
-      <div className="relative z-10 w-full max-w-2xl overflow-hidden rounded-2xl border border-black/[0.08] bg-white shadow-[0_24px_60px_rgba(0,0,0,0.16)]">
-        <div className="flex items-start justify-between border-b border-black/[0.06] px-6 py-5">
-          <div>
-            <h2 className="text-[19px] font-semibold tracking-tight text-[#1D1D1F]">
-              HopTrace vs. Manual Log Search
-            </h2>
-            <p className="mt-0.5 text-[12px] text-[#6E6E73]">
-              Scenario: <span className="font-medium text-[#1D1D1F]">{scenario}</span> ·
-              120 payments · {Math.round(missingIdRate * 100)}% missing/mangled IDs
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close benchmark modal"
-            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-[#F5F5F7] text-[#6E6E73] transition hover:bg-[#E5E5EA] hover:text-[#1D1D1F]"
-          >
-            <X className="h-4 w-4" />
-          </button>
+      <div slot="headline" className="ht-dialog-headline">
+        <div>
+          <span className="m3e-headline-sm">Benchmark</span>
+          <p className="ht-dialog-subtitle m3e-body-sm">
+            <span className="ht-mono">{scenario}</span> · 120 payments ·{" "}
+            {Math.round(missingIdRate * 100)}% missing
+          </p>
         </div>
+        <md-gb-icon-button
+          color="tonal"
+          size="sm"
+          aria-label="Close benchmark modal"
+          onClick={closeDialog}
+        >
+          <md-gb-icon>close</md-gb-icon>
+        </md-gb-icon-button>
+      </div>
 
-        <div className="px-6 py-6">
-          {loading ? (
-            <div className="flex h-44 items-center justify-center gap-2 text-[13px] text-[#6E6E73]">
-              <Loader2 className="h-4 w-4 animate-spin text-[#0071E3]" />
-              Running benchmark on 120 realistic payments…
+      <div slot="content" className="ht-dialog-content">
+        {loading ? (
+          <div className="ht-dialog-loading m3e-body-md">
+            <ExpressiveLoadingIndicator
+              size={60}
+              label="Running benchmark"
+            />
+            <span>Running benchmark on 120 realistic payments…</span>
+          </div>
+        ) : error ? (
+          <md-gb-card color="filled" className="ht-error-card" role="alert">
+            <div className="ht-error-inner m3e-body-md">
+              <md-gb-icon className="m3e-icon-filled">error</md-gb-icon>
+              <span>{error}</span>
             </div>
-          ) : error ? (
-            <div className="rounded-xl bg-[#FDECEC] p-4 text-[13px] text-[#C92A2A]">
-              {error}
-            </div>
-          ) : report ? (
-            <div className="space-y-5">
-              {/* Speedup callout */}
-              <div className="flex items-center justify-between rounded-xl bg-[#EBF3FE] px-4 py-3">
-                <div className="flex items-center gap-2 text-[13px] font-medium text-[#0071E3]">
-                  <Zap className="h-4 w-4" />
-                  Estimated triage speedup over manual exact-ID log search
+          </md-gb-card>
+        ) : report ? (
+          <>
+            <md-gb-card color="filled" className="ht-speedup-card">
+              <div className="ht-speedup-inner">
+                <div className="ht-speedup-label m3e-title-sm">
+                  <ExpressiveShapeBadge
+                    shape="sunny"
+                    size={46}
+                    className="ht-speedup-shape"
+                  >
+                    <md-gb-icon className="m3e-icon-filled">bolt</md-gb-icon>
+                  </ExpressiveShapeBadge>
+                  <span>Estimated speedup vs. manual search</span>
                 </div>
-                <span className="tabular-nums text-[18px] font-semibold text-[#0071E3]">
+                <span className="m3e-display-sm ht-tabular">
                   {report.speedup_ratio.toLocaleString()}×
                 </span>
               </div>
+            </md-gb-card>
 
-              {/* Comparison table */}
-              <div className="overflow-hidden rounded-xl border border-black/[0.06]">
-                <table className="w-full text-left text-[13px]">
-                  <thead className="bg-[#F5F5F7] text-[11px] font-semibold uppercase tracking-[0.05em] text-[#86868B]">
-                    <tr>
-                      <th className="px-4 py-3">Metric</th>
-                      <th className="px-4 py-3 text-right">
-                        HopTrace
-                        <span className="ml-1.5 rounded bg-[#EBF7EE] px-1.5 py-0.5 text-[9px] font-semibold text-[#1D7A3A]">
-                          Verified
-                        </span>
-                      </th>
-                      <th className="px-4 py-3 text-right">
-                        Manual Search
-                        <span className="ml-1.5 rounded bg-[#FFF6DF] px-1.5 py-0.5 text-[9px] font-semibold text-[#9A6700]">
-                          Modeled
-                        </span>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-black/[0.05]">
-                    <tr>
-                      <td className="px-4 py-3.5 font-medium text-[#1D1D1F]">
-                        Root-Hop Accuracy
-                      </td>
-                      <td className="px-4 py-3.5 text-right tabular-nums font-semibold text-[#1D7A3A]">
-                        {formatPercent(report.root_hop_accuracy, 1)}
-                      </td>
-                      <td className="px-4 py-3.5 text-right tabular-nums text-[#6E6E73]">
-                        {formatPercent(report.manual_baseline_accuracy, 1)}
-                      </td>
-                    </tr>
-                    <tr>
-                      <td className="px-4 py-3.5 font-medium text-[#1D1D1F]">
-                        Linking Precision / Exact Recall
-                      </td>
-                      <td className="px-4 py-3.5 text-right tabular-nums font-semibold text-[#0071E3]">
-                        {formatPercent(report.linking_precision, 1)}
-                      </td>
-                      <td className="px-4 py-3.5 text-right tabular-nums text-[#6E6E73]">
-                        {formatPercent(
-                          report.manual_baseline.manual_link_recall,
-                          1
-                        )}
-                      </td>
-                    </tr>
-                    <tr>
-                      <td className="px-4 py-3.5 font-medium text-[#1D1D1F]">
-                        Median Triage Time
-                      </td>
-                      <td className="px-4 py-3.5 text-right tabular-nums font-semibold text-[#1D1D1F]">
-                        {formatMs(report.median_triage_time_ms)}
-                      </td>
-                      <td className="px-4 py-3.5 text-right tabular-nums text-[#6E6E73]">
-                        {report.manual_estimated_triage_sec.toFixed(1)} s
-                      </td>
-                    </tr>
-                    <tr>
-                      <td className="px-4 py-3.5 font-medium text-[#1D1D1F]">
-                        Resolved Coverage (Honest Uncertainty)
-                      </td>
-                      <td className="px-4 py-3.5 text-right tabular-nums text-[#1D1D1F]">
-                        {formatPercent(report.resolved_rate, 1)} resolved ·{" "}
-                        <span className="text-[#9A6700]">
-                          {report.uncertain_count} uncertain
-                        </span>
-                      </td>
-                      <td className="px-4 py-3.5 text-right tabular-nums text-[#6E6E73]">
-                        Guesses on dropped logs
-                      </td>
-                    </tr>
-                    <tr>
-                      <td className="px-4 py-3.5 font-medium text-[#1D1D1F]">
-                        Fuzzy-Recovered / Missing-ID Breaks
-                      </td>
-                      <td className="px-4 py-3.5 text-right tabular-nums text-[#1D1D1F]">
-                        {report.hoptrace.fuzzy_recovered_count} recovered
-                      </td>
-                      <td className="px-4 py-3.5 text-right tabular-nums text-[#6E6E73]">
-                        {report.manual_baseline.missing_id_breaks} broken chains
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-
-              {/* Transparent Model Assumptions */}
-              <div className="rounded-xl border border-black/[0.06] bg-[#F5F5F7]/80 p-4">
-                <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#6E6E73]">
-                  <Info className="h-3.5 w-3.5" />
-                  Model Assumptions
-                </div>
-                <ul className="space-y-1.5 text-[11px] leading-relaxed text-[#6E6E73]">
-                  {report.assumptions.map((note, idx) => (
-                    <li key={idx} className="flex gap-2">
-                      <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-[#86868B]" />
-                      <span>{note}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+            <div className="ht-table-scroll" style={{ padding: 0 }}>
+              <table className="ht-data-table">
+                <thead>
+                  <tr className="m3e-label-lg">
+                    <th>Metric</th>
+                    <th>HopTrace</th>
+                    <th>Manual</th>
+                  </tr>
+                </thead>
+                <tbody className="m3e-body-md">
+                  <tr>
+                    <td>Root-hop accuracy</td>
+                    <td className="ht-tabular m3e-title-sm">
+                      {formatPercent(report.root_hop_accuracy, 1)}
+                    </td>
+                    <td className="ht-tabular">
+                      {formatPercent(report.manual_baseline_accuracy, 1)}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>Linking precision / exact recall</td>
+                    <td className="ht-tabular m3e-title-sm">
+                      {formatPercent(report.linking_precision, 1)}
+                    </td>
+                    <td className="ht-tabular">
+                      {formatPercent(
+                        report.manual_baseline.manual_link_recall,
+                        1
+                      )}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>Resolved coverage (honest uncertainty)</td>
+                    <td className="ht-tabular">
+                      {formatPercent(report.resolved_rate, 1)} resolved ·{" "}
+                      <span className="ht-pill ht-pill--warning m3e-label-sm">
+                        {report.uncertain_count} uncertain
+                      </span>
+                    </td>
+                    <td className="ht-cell-muted">Guesses on dropped logs</td>
+                  </tr>
+                  <tr>
+                    <td>Median triage time</td>
+                    <td className="ht-mono ht-tabular m3e-title-sm">
+                      {formatMs(report.median_triage_time_ms)}
+                    </td>
+                    <td className="ht-mono ht-tabular">
+                      {report.manual_estimated_triage_sec.toFixed(1)} s
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>Fuzzy-recovered / missing-ID breaks</td>
+                    <td className="ht-tabular">
+                      {report.hoptrace.fuzzy_recovered_count} recovered
+                    </td>
+                    <td className="ht-tabular">
+                      {report.manual_baseline.missing_id_breaks} broken chains
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
             </div>
-          ) : null}
-        </div>
+
+            <section
+              className="ht-waterfall-section"
+              aria-label="Model Assumptions"
+            >
+              <h3 className="m3e-title-sm">Model assumptions</h3>
+              <md-gb-list segmented className="ht-waterfall-list">
+                {report.assumptions.map((note, idx) => (
+                  <md-gb-list-item key={idx} non-interactive>
+                    <md-gb-icon slot="leading" className="m3e-icon-filled">
+                      info
+                    </md-gb-icon>
+                    <span className="m3e-body-sm">{note}</span>
+                  </md-gb-list-item>
+                ))}
+              </md-gb-list>
+            </section>
+          </>
+        ) : null}
       </div>
-    </div>
+
+      <div slot="actions">
+        <md-gb-button color="tonal" size="sm" onClick={closeDialog}>
+          <span>Close</span>
+        </md-gb-button>
+      </div>
+    </md-dialog>
   );
 }

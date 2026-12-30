@@ -1,7 +1,5 @@
 import type {
-  EventStatus,
   HopName,
-  LinkMethod,
   RootHop,
   ScenarioPreset,
 } from "../types/hoptrace";
@@ -72,21 +70,3 @@ export function formatTimestamp(iso: string | null | undefined): string {
   return date.toISOString().slice(11, 23) + " UTC";
 }
 
-export function rootHopBadgeClass(hop: RootHop | null | undefined): string {
-  if (hop === "none") return "bg-[#EBF7EE] text-[#1D7A3A]";
-  if (hop === "uncertain" || !hop) return "bg-[#FFF6DF] text-[#9A6700]";
-  return "bg-[#FDECEC] text-[#C92A2A]";
-}
-
-export function statusBadgeClass(status: EventStatus): string {
-  if (status === "success") return "bg-[#EBF7EE] text-[#1D7A3A]";
-  if (status === "pending") return "bg-[#FFF6DF] text-[#9A6700]";
-  return "bg-[#FDECEC] text-[#C92A2A]";
-}
-
-export function linkMethodBadgeClass(method: LinkMethod): string {
-  if (method === "fuzzy" || method === "mixed") {
-    return "bg-[#EBF3FE] text-[#0071E3]";
-  }
-  return "bg-[#F5F5F7] text-[#6E6E73]";
-}
