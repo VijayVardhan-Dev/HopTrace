@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import statistics
+from collections import Counter
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from itertools import combinations
-from typing import Literal
+from typing import Any, Literal
 
-from fastapi import FastAPI, HTTPException, status
+from fastapi import FastAPI, HTTPException, Query, status
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -32,7 +34,8 @@ from hoptrace.db import (
 )
 from hoptrace.engine.fault_detector import detect_root_hop
 from hoptrace.engine.linker import link_events
-from hoptrace.engine.timeline import build_timeline
+from hoptrace.engine.timeline import build_timeline, detect_clock_skew
+from hoptrace.evaluation.benchmark import run_benchmark
 from hoptrace.schemas import (
     EventStatus,
     FaultVerdict,
@@ -41,6 +44,7 @@ from hoptrace.schemas import (
     LinkedTrace,
     LinkMethod,
     NormalizedEvent,
+    RootHop,
 )
 from hoptrace.simulator.cleaner import clean_and_normalize
 from hoptrace.simulator.generator import (
@@ -81,6 +85,7 @@ class AnalyzeResponse(BaseModel):
     healthy_traces: int
     uncertain_count: int
     uncertain_traces: int
+    fuzzy_recovered_count: int
     linking_precision: float | None = None
     root_hop_accuracy: float | None = None
     accuracy_vs_ground_truth: float | None = None
@@ -92,17 +97,41 @@ class TraceKPIs(BaseModel):
     failed_traces: int
     healthy_traces: int
     uncertain_traces: int
+    fuzzy_recovered_count: int
     linking_precision: float | None = None
     root_hop_accuracy: float | None = None
     accuracy_vs_ground_truth: float | None = None
     median_triage_time_ms: float | None = None
 
 
+class HopBreakdownItem(BaseModel):
+    hop: Literal["checkout", "payment_gateway", "fraud_engine", "bank_api", "uncertain"]
+    count: int
+    share: float
+
+
+class TimelineBucket(BaseModel):
+    bucket_label: str
+    timestamp_utc: str
+    failed: int
+    uncertain: int
+    healthy: int
+
+
 class TraceSummaryItem(BaseModel):
     trace_id: str
+    timestamp_utc: str | None = None
+    merchant_id: str | None = None
+    amount: float | None = None
+    currency: str | None = None
     link_method: LinkMethod
     link_confidence: float
+    root_hop: RootHop | None = None
+    verdict_confidence: float | None = None
+    triage_time_ms: float | None = None
+    event_count: int
     hop_count: int
+    has_clock_skew: bool
     hops: list[HopName]
     final_status: EventStatus
     verdict: FaultVerdict | None = None
@@ -112,12 +141,19 @@ class TraceSummaryItem(BaseModel):
 
 class TraceListResponse(BaseModel):
     kpis: TraceKPIs
+    hop_breakdown: list[HopBreakdownItem]
+    timeline_buckets: list[TimelineBucket]
     traces: list[TraceSummaryItem]
     total: int
 
 
 class TraceDetailResponse(BaseModel):
     trace: LinkedTrace
+    link_method: LinkMethod
+    link_confidence: float
+    events: list[NormalizedEvent]
+    has_clock_skew: bool
+    clock_skew_notes: list[str]
     verdict: FaultVerdict | None = None
     ground_truth: GroundTruthLabel | None = None
 
@@ -180,6 +216,9 @@ def _compute_kpis(
     failed_traces = sum(1 for v in verdicts if v.root_hop in HOP_ORDER)
     healthy_traces = sum(1 for v in verdicts if v.root_hop == "none")
     uncertain_traces = sum(1 for v in verdicts if v.root_hop == "uncertain")
+    fuzzy_recovered_count = sum(
+        1 for t in traces if t.link_method in ("fuzzy", "mixed")
+    )
     accuracy = _compute_accuracy(verdicts, labels_by_id)
     linking_precision = _compute_linking_precision(traces, event_truth)
     median_triage = (
@@ -192,11 +231,77 @@ def _compute_kpis(
         failed_traces=failed_traces,
         healthy_traces=healthy_traces,
         uncertain_traces=uncertain_traces,
+        fuzzy_recovered_count=fuzzy_recovered_count,
         linking_precision=linking_precision,
         root_hop_accuracy=accuracy,
         accuracy_vs_ground_truth=accuracy,
         median_triage_time_ms=median_triage,
     )
+
+
+def _build_hop_breakdown(verdicts: list[FaultVerdict]) -> list[HopBreakdownItem]:
+    order: tuple[
+        Literal["checkout", "payment_gateway", "fraud_engine", "bank_api", "uncertain"],
+        ...,
+    ] = ("checkout", "payment_gateway", "fraud_engine", "bank_api", "uncertain")
+    counts = Counter(v.root_hop for v in verdicts if v.root_hop in order)
+    total = sum(counts.values())
+    return [
+        HopBreakdownItem(
+            hop=hop,
+            count=counts[hop],
+            share=round(counts[hop] / total, 4) if total > 0 else 0.0,
+        )
+        for hop in order
+    ]
+
+
+def _build_timeline_buckets(
+    items: list[TraceSummaryItem],
+    bucket_seconds: int = 120,
+) -> list[TimelineBucket]:
+    dated = [item for item in items if item.timestamp_utc is not None]
+    if not dated:
+        return []
+
+    parsed: list[tuple[datetime, TraceSummaryItem]] = []
+    for item in dated:
+        dt = datetime.fromisoformat(item.timestamp_utc or "")
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        parsed.append((dt.astimezone(timezone.utc), item))
+
+    min_ts = min(dt for dt, _ in parsed)
+    max_ts = max(dt for dt, _ in parsed)
+    span_s = (max_ts - min_ts).total_seconds()
+    # Target ~8-12 clean chart buckets regardless of batch size
+    if span_s > 0:
+        bucket_seconds = max(60, int((span_s // 10) // 60 + 1) * 60)
+
+    buckets: dict[int, dict[str, Any]] = {}
+    origin_epoch = int(min_ts.timestamp())
+    for dt, item in parsed:
+        offset = int(dt.timestamp()) - origin_epoch
+        idx = offset // bucket_seconds
+        bucket_dt = datetime.fromtimestamp(
+            origin_epoch + idx * bucket_seconds, tz=timezone.utc
+        )
+        if idx not in buckets:
+            buckets[idx] = {
+                "bucket_label": bucket_dt.strftime("%H:%M"),
+                "timestamp_utc": bucket_dt.isoformat(),
+                "failed": 0,
+                "uncertain": 0,
+                "healthy": 0,
+            }
+        if item.root_hop in HOP_ORDER:
+            buckets[idx]["failed"] += 1
+        elif item.root_hop == "uncertain":
+            buckets[idx]["uncertain"] += 1
+        else:
+            buckets[idx]["healthy"] += 1
+
+    return [TimelineBucket(**buckets[idx]) for idx in sorted(buckets)]
 
 
 @asynccontextmanager
@@ -207,8 +312,8 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(
     title="HopTrace API",
-    description="Multi-Hop Payment Failure Isolator (Phase 3 Chaos & Hybrid Linking)",
-    version="0.3.0",
+    description="Multi-Hop Payment Failure Isolator (Phase 4 Benchmark & Dashboard API)",
+    version="0.4.0",
     lifespan=lifespan,
 )
 
@@ -228,6 +333,22 @@ app.add_middleware(
 def health_check() -> HealthResponse:
     """Return service liveness status."""
     return HealthResponse(status="ok")
+
+
+@app.get("/api/benchmark", tags=["evaluation"])
+def get_benchmark(
+    scenario: ScenarioPreset = Query(default="mixed"),
+    num_payments: int = Query(default=120, ge=10, le=2000),
+    missing_id_rate: float = Query(default=0.20, ge=0.0, le=1.0),
+    seed: int = Query(default=42),
+) -> dict[str, Any]:
+    """Run HopTrace vs. Manual Log Search baseline benchmark on identical chaos data."""
+    return run_benchmark(
+        num_payments=num_payments,
+        missing_id_rate=missing_id_rate,
+        seed=seed,
+        scenario=scenario,
+    )
 
 
 @app.post("/api/simulate", response_model=SimulateResponse, tags=["pipeline"])
@@ -300,6 +421,7 @@ def analyze_traces() -> AnalyzeResponse:
         healthy_traces=kpis.healthy_traces,
         uncertain_count=kpis.uncertain_traces,
         uncertain_traces=kpis.uncertain_traces,
+        fuzzy_recovered_count=kpis.fuzzy_recovered_count,
         linking_precision=kpis.linking_precision,
         root_hop_accuracy=kpis.root_hop_accuracy,
         accuracy_vs_ground_truth=kpis.accuracy_vs_ground_truth,
@@ -309,29 +431,53 @@ def analyze_traces() -> AnalyzeResponse:
 
 @app.get("/api/traces", response_model=TraceListResponse, tags=["traces"])
 def list_traces() -> TraceListResponse:
-    """Return summary KPIs and linked traces joined with verdicts and labels."""
+    """Return KPIs, hop breakdown, timeline buckets, and enriched trace summaries."""
     traces = [build_timeline(t) for t in get_linked_traces()]
     verdicts = get_fault_verdicts()
     verdicts_by_id = {v.trace_id: v for v in verdicts}
     labels_by_id = {lbl.trace_id: lbl for lbl in get_ground_truth_labels()}
     event_truth = get_event_ground_truth()
 
-    items = [
-        TraceSummaryItem(
-            trace_id=trace.trace_id,
-            link_method=trace.link_method,
-            link_confidence=trace.link_confidence,
-            hop_count=len(trace.events),
-            hops=[e.hop for e in trace.events],
-            final_status=_derive_final_status(trace.events),
-            verdict=verdicts_by_id.get(trace.trace_id),
-            ground_truth=labels_by_id.get(trace.trace_id),
-            events=trace.events,
+    items: list[TraceSummaryItem] = []
+    for trace in traces:
+        first_event = trace.events[0] if trace.events else None
+        verdict = verdicts_by_id.get(trace.trace_id)
+        skew_notes = detect_clock_skew(trace.events)
+        items.append(
+            TraceSummaryItem(
+                trace_id=trace.trace_id,
+                timestamp_utc=(
+                    first_event.timestamp_utc.isoformat()
+                    if first_event is not None
+                    else None
+                ),
+                merchant_id=first_event.merchant_id if first_event else None,
+                amount=first_event.amount if first_event else None,
+                currency=first_event.currency if first_event else None,
+                link_method=trace.link_method,
+                link_confidence=trace.link_confidence,
+                root_hop=verdict.root_hop if verdict else None,
+                verdict_confidence=verdict.confidence if verdict else None,
+                triage_time_ms=verdict.triage_time_ms if verdict else None,
+                event_count=len(trace.events),
+                hop_count=len(trace.events),
+                has_clock_skew=len(skew_notes) > 0,
+                hops=[e.hop for e in trace.events],
+                final_status=_derive_final_status(trace.events),
+                verdict=verdict,
+                ground_truth=labels_by_id.get(trace.trace_id),
+                events=trace.events,
+            )
         )
-        for trace in traces
-    ]
+
     kpis = _compute_kpis(traces, verdicts, labels_by_id, event_truth)
-    return TraceListResponse(kpis=kpis, traces=items, total=len(items))
+    return TraceListResponse(
+        kpis=kpis,
+        hop_breakdown=_build_hop_breakdown(verdicts),
+        timeline_buckets=_build_timeline_buckets(items),
+        traces=items,
+        total=len(items),
+    )
 
 
 @app.get("/api/traces/{trace_id}", response_model=TraceDetailResponse, tags=["traces"])
@@ -344,8 +490,14 @@ def get_trace_detail(trace_id: str) -> TraceDetailResponse:
             detail=f"Trace '{trace_id}' not found.",
         )
     ordered_trace = build_timeline(trace)
+    skew_notes = detect_clock_skew(ordered_trace.events)
     return TraceDetailResponse(
         trace=ordered_trace,
+        link_method=ordered_trace.link_method,
+        link_confidence=ordered_trace.link_confidence,
+        events=ordered_trace.events,
+        has_clock_skew=len(skew_notes) > 0,
+        clock_skew_notes=skew_notes,
         verdict=get_fault_verdict(trace_id),
         ground_truth=get_ground_truth_label(trace_id),
     )

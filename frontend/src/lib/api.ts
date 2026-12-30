@@ -1,6 +1,8 @@
 import type {
   AnalyzeResponse,
+  BenchmarkReport,
   HealthResponse,
+  ScenarioPreset,
   SimulateRequest,
   SimulateResponse,
   TraceDetailResponse,
@@ -73,4 +75,23 @@ export function getTraceDetail(traceId: string): Promise<TraceDetailResponse> {
   return requestJson<TraceDetailResponse>(
     `/traces/${encodeURIComponent(traceId)}`
   );
+}
+
+export function getBenchmark(params: {
+  scenario?: ScenarioPreset;
+  num_payments?: number;
+  missing_id_rate?: number;
+  seed?: number;
+}): Promise<BenchmarkReport> {
+  const search = new URLSearchParams();
+  if (params.scenario) search.set("scenario", params.scenario);
+  if (params.num_payments !== undefined) {
+    search.set("num_payments", String(params.num_payments));
+  }
+  if (params.missing_id_rate !== undefined) {
+    search.set("missing_id_rate", String(params.missing_id_rate));
+  }
+  if (params.seed !== undefined) search.set("seed", String(params.seed));
+  const qs = search.toString();
+  return requestJson<BenchmarkReport>(`/benchmark${qs ? `?${qs}` : ""}`);
 }

@@ -10,7 +10,13 @@ export type LinkMethod = "exact" | "fuzzy" | "mixed";
 
 export type RootHop = HopName | "none" | "uncertain";
 
-export type TrueRootHop = HopName | "none";
+export type TrueRootHop = HopName | "none" | "uncertain";
+
+export type ScenarioPreset =
+  | "mixed"
+  | "bank_timeout_spike"
+  | "fraud_false_positive"
+  | "missing_id_cascade";
 
 export interface CorrelationIds {
   order_id: string | null;
@@ -55,6 +61,7 @@ export interface GroundTruthLabel {
   trace_id: string;
   true_root_hop: TrueRootHop;
   scenario_name: string;
+  payment_id?: string | null;
 }
 
 export interface HealthResponse {
@@ -62,13 +69,18 @@ export interface HealthResponse {
 }
 
 export interface SimulateRequest {
+  mode?: "realistic" | "clean";
+  scenario?: ScenarioPreset;
   num_payments?: number;
+  missing_id_rate?: number;
   seed?: number;
   reset?: boolean;
 }
 
 export interface SimulateResponse {
   status: string;
+  mode: string;
+  scenario: string;
   num_payments: number;
   raw_logs_count: number;
   events_persisted: number;
@@ -81,7 +93,11 @@ export interface AnalyzeResponse {
   total_traces: number;
   failed_traces: number;
   healthy_traces: number;
+  uncertain_count: number;
   uncertain_traces: number;
+  fuzzy_recovered_count: number;
+  linking_precision: number | null;
+  root_hop_accuracy: number | null;
   accuracy_vs_ground_truth: number | null;
   median_triage_time_ms: number;
 }
@@ -91,15 +107,43 @@ export interface TraceKPIs {
   failed_traces: number;
   healthy_traces: number;
   uncertain_traces: number;
+  fuzzy_recovered_count: number;
+  linking_precision: number | null;
+  root_hop_accuracy: number | null;
   accuracy_vs_ground_truth: number | null;
   median_triage_time_ms: number | null;
 }
 
+export type AttributionHop = HopName | "uncertain";
+
+export interface HopBreakdownItem {
+  hop: AttributionHop;
+  count: number;
+  share: number;
+}
+
+export interface TimelineBucket {
+  bucket_label: string;
+  timestamp_utc: string;
+  failed: number;
+  uncertain: number;
+  healthy: number;
+}
+
 export interface TraceSummaryItem {
   trace_id: string;
+  timestamp_utc: string | null;
+  merchant_id: string | null;
+  amount: number | null;
+  currency: string | null;
   link_method: LinkMethod;
   link_confidence: number;
+  root_hop: RootHop | null;
+  verdict_confidence: number | null;
+  triage_time_ms: number | null;
+  event_count: number;
   hop_count: number;
+  has_clock_skew: boolean;
   hops: HopName[];
   final_status: EventStatus;
   verdict: FaultVerdict | null;
@@ -109,12 +153,53 @@ export interface TraceSummaryItem {
 
 export interface TraceListResponse {
   kpis: TraceKPIs;
+  hop_breakdown: HopBreakdownItem[];
+  timeline_buckets: TimelineBucket[];
   traces: TraceSummaryItem[];
   total: number;
 }
 
 export interface TraceDetailResponse {
   trace: LinkedTrace;
+  link_method: LinkMethod;
+  link_confidence: number;
+  events: NormalizedEvent[];
+  has_clock_skew: boolean;
+  clock_skew_notes: string[];
   verdict: FaultVerdict | null;
   ground_truth: GroundTruthLabel | null;
+}
+
+export interface BenchmarkReport {
+  scenario: string;
+  num_payments: number;
+  missing_id_rate: number;
+  seed: number;
+  failed_payments_evaluated: number;
+  hoptrace: {
+    measurement_type: string;
+    root_hop_accuracy: number;
+    overall_accuracy: number;
+    linking_precision: number;
+    fuzzy_recovered_count: number;
+    uncertain_count: number;
+    median_triage_time_ms: number;
+  };
+  manual_baseline: {
+    measurement_type: string;
+    label: string;
+    manual_baseline_accuracy: number;
+    manual_overall_accuracy: number;
+    manual_link_recall: number;
+    missing_id_breaks: number;
+    manual_estimated_triage_sec: number;
+  };
+  root_hop_accuracy: number;
+  linking_precision: number;
+  uncertain_count: number;
+  median_triage_time_ms: number;
+  manual_baseline_accuracy: number;
+  manual_estimated_triage_sec: number;
+  speedup_ratio: number;
+  assumptions: string[];
 }
