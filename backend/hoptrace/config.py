@@ -31,11 +31,16 @@ CORRELATION_ID_KEYS: Final[tuple[str, ...]] = (
     "bank_rrn",
 )
 
-# Confidence thresholds (used by linker and fault detector in Phase 2+)
+# Confidence thresholds (used by linker and fault detector)
 FUZZY_LINK_MIN_CONFIDENCE: Final[float] = 0.72
+FUZZY_MATCH_THRESHOLD: Final[float] = 0.82
+FUZZY_MATCH_MIN_MARGIN: Final[float] = 0.08
 EXACT_LINK_CONFIDENCE: Final[float] = 1.0
 FAULT_VERDICT_MIN_CONFIDENCE: Final[float] = 0.65
+MIN_LINK_CONFIDENCE_FOR_VERDICT: Final[float] = 0.72
 UNCERTAIN_CONFIDENCE_CEILING: Final[float] = 0.50
 
 # Matching window defaults
 DEFAULT_LINK_WINDOW_SECONDS: Final[int] = 180
+FUZZY_TIME_WINDOW_SECONDS: Final[float] = 12.0
+FUZZY_AMOUNT_TOLERANCE: Final[float] = 0.01

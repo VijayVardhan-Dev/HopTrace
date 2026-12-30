@@ -68,8 +68,14 @@ CREATE TABLE IF NOT EXISTS fault_verdicts (
 
 CREATE TABLE IF NOT EXISTS ground_truth_labels (
     trace_id TEXT PRIMARY KEY,
-    true_root_hop TEXT NOT NULL CHECK (true_root_hop IN ('checkout', 'payment_gateway', 'fraud_engine', 'bank_api', 'none')),
-    scenario_name TEXT NOT NULL
+    true_root_hop TEXT NOT NULL CHECK (true_root_hop IN ('checkout', 'payment_gateway', 'fraud_engine', 'bank_api', 'none', 'uncertain')),
+    scenario_name TEXT NOT NULL,
+    payment_id TEXT
+);
+
+CREATE TABLE IF NOT EXISTS event_ground_truth (
+    event_id TEXT PRIMARY KEY,
+    payment_id TEXT NOT NULL
 );
 """
 
@@ -123,6 +129,29 @@ def init_db(db_path: Path | str | None = None) -> Path:
                 DROP TABLE fault_verdicts_legacy;
                 """
             )
+        # Upgrade Phase 1/2 ground_truth_labels to add 'uncertain' and payment_id column.
+        gt_row = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='ground_truth_labels'"
+        ).fetchone()
+        if gt_row is not None and (
+            "'uncertain'" not in (gt_row["sql"] or "")
+            or "payment_id" not in (gt_row["sql"] or "")
+        ):
+            conn.executescript(
+                """
+                ALTER TABLE ground_truth_labels RENAME TO ground_truth_labels_legacy;
+                CREATE TABLE ground_truth_labels (
+                    trace_id TEXT PRIMARY KEY,
+                    true_root_hop TEXT NOT NULL CHECK (true_root_hop IN ('checkout', 'payment_gateway', 'fraud_engine', 'bank_api', 'none', 'uncertain')),
+                    scenario_name TEXT NOT NULL,
+                    payment_id TEXT
+                );
+                INSERT INTO ground_truth_labels (trace_id, true_root_hop, scenario_name, payment_id)
+                    SELECT trace_id, true_root_hop, scenario_name, NULL
+                    FROM ground_truth_labels_legacy;
+                DROP TABLE ground_truth_labels_legacy;
+                """
+            )
     return resolved
 
 
@@ -131,6 +160,7 @@ def clear_all_tables(db_path: Path | str | None = None) -> None:
     with get_connection(db_path) as conn:
         conn.execute("DELETE FROM fault_verdicts;")
         conn.execute("DELETE FROM ground_truth_labels;")
+        conn.execute("DELETE FROM event_ground_truth;")
         conn.execute("DELETE FROM linked_traces;")
         conn.execute("DELETE FROM normalized_events;")
 
@@ -397,13 +427,41 @@ def insert_ground_truth_labels(
         return 0
     sql = """
         INSERT OR REPLACE INTO ground_truth_labels (
-            trace_id, true_root_hop, scenario_name
-        ) VALUES (?, ?, ?)
+            trace_id, true_root_hop, scenario_name, payment_id
+        ) VALUES (?, ?, ?, ?)
     """
-    rows = [(lbl.trace_id, lbl.true_root_hop, lbl.scenario_name) for lbl in labels]
+    rows = [
+        (lbl.trace_id, lbl.true_root_hop, lbl.scenario_name, lbl.payment_id)
+        for lbl in labels
+    ]
     with get_connection(db_path) as conn:
         conn.executemany(sql, rows)
     return len(labels)
+
+
+def insert_event_ground_truth(
+    mapping: dict[str, str], db_path: Path | str | None = None
+) -> int:
+    """Persist event_id -> true payment_id mapping for linking-precision checks."""
+    if not mapping:
+        return 0
+    sql = """
+        INSERT OR REPLACE INTO event_ground_truth (event_id, payment_id)
+        VALUES (?, ?)
+    """
+    rows = list(mapping.items())
+    with get_connection(db_path) as conn:
+        conn.executemany(sql, rows)
+    return len(rows)
+
+
+def get_event_ground_truth(db_path: Path | str | None = None) -> dict[str, str]:
+    """Return event_id -> true payment_id mapping."""
+    with get_connection(db_path) as conn:
+        rows = conn.execute(
+            "SELECT event_id, payment_id FROM event_ground_truth"
+        ).fetchall()
+    return {row["event_id"]: row["payment_id"] for row in rows}
 
 
 def insert_ground_truth_label(
@@ -418,6 +476,7 @@ def _row_to_label(row: sqlite3.Row) -> GroundTruthLabel:
         trace_id=row["trace_id"],
         true_root_hop=row["true_root_hop"],
         scenario_name=row["scenario_name"],
+        payment_id=row["payment_id"],
     )
 
 

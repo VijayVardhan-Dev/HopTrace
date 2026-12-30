@@ -16,7 +16,7 @@ RootHop = Literal[
     "checkout", "payment_gateway", "fraud_engine", "bank_api", "none", "uncertain"
 ]
 TrueRootHop = Literal[
-    "checkout", "payment_gateway", "fraud_engine", "bank_api", "none"
+    "checkout", "payment_gateway", "fraud_engine", "bank_api", "none", "uncertain"
 ]
 
 
@@ -110,3 +110,4 @@ class GroundTruthLabel(BaseModel):
     trace_id: str = Field(min_length=1)
     true_root_hop: TrueRootHop
     scenario_name: str = Field(min_length=1)
+    payment_id: str | None = None

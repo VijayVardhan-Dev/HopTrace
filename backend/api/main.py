@@ -5,6 +5,8 @@ from __future__ import annotations
 import statistics
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from itertools import combinations
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -13,6 +15,7 @@ from pydantic import BaseModel, Field
 from hoptrace.config import HOP_ORDER
 from hoptrace.db import (
     clear_all_tables,
+    get_event_ground_truth,
     get_events,
     get_fault_verdict,
     get_fault_verdicts,
@@ -21,13 +24,14 @@ from hoptrace.db import (
     get_linked_trace,
     get_linked_traces,
     init_db,
+    insert_event_ground_truth,
     insert_events,
     insert_fault_verdicts,
     insert_ground_truth_labels,
     insert_linked_traces,
 )
 from hoptrace.engine.fault_detector import detect_root_hop
-from hoptrace.engine.linker import link_events_exact
+from hoptrace.engine.linker import link_events
 from hoptrace.engine.timeline import build_timeline
 from hoptrace.schemas import (
     EventStatus,
@@ -39,7 +43,11 @@ from hoptrace.schemas import (
     NormalizedEvent,
 )
 from hoptrace.simulator.cleaner import clean_and_normalize
-from hoptrace.simulator.generator import generate_clean_batch
+from hoptrace.simulator.generator import (
+    ScenarioPreset,
+    generate_clean_batch,
+    generate_realistic_batch,
+)
 
 
 class HealthResponse(BaseModel):
@@ -47,13 +55,18 @@ class HealthResponse(BaseModel):
 
 
 class SimulateRequest(BaseModel):
-    num_payments: int = Field(default=50, ge=1, le=5000)
+    mode: Literal["realistic", "clean"] = "realistic"
+    scenario: ScenarioPreset = "mixed"
+    num_payments: int = Field(default=120, ge=1, le=5000)
+    missing_id_rate: float = Field(default=0.20, ge=0.0, le=1.0)
     seed: int = Field(default=42)
     reset: bool = Field(default=True)
 
 
 class SimulateResponse(BaseModel):
     status: str
+    mode: str
+    scenario: str
     num_payments: int
     raw_logs_count: int
     events_persisted: int
@@ -66,7 +79,10 @@ class AnalyzeResponse(BaseModel):
     total_traces: int
     failed_traces: int
     healthy_traces: int
+    uncertain_count: int
     uncertain_traces: int
+    linking_precision: float | None = None
+    root_hop_accuracy: float | None = None
     accuracy_vs_ground_truth: float | None = None
     median_triage_time_ms: float
 
@@ -76,6 +92,8 @@ class TraceKPIs(BaseModel):
     failed_traces: int
     healthy_traces: int
     uncertain_traces: int
+    linking_precision: float | None = None
+    root_hop_accuracy: float | None = None
     accuracy_vs_ground_truth: float | None = None
     median_triage_time_ms: float | None = None
 
@@ -119,6 +137,30 @@ def _compute_accuracy(
     return round(matches / len(compared), 4)
 
 
+def _compute_linking_precision(
+    traces: list[LinkedTrace],
+    event_truth: dict[str, str],
+) -> float | None:
+    if not event_truth:
+        return None
+    total_pairs = 0
+    correct_pairs = 0
+    for trace in traces:
+        if len(trace.events) < 2:
+            continue
+        for ev_a, ev_b in combinations(trace.events, 2):
+            pay_a = event_truth.get(ev_a.event_id)
+            pay_b = event_truth.get(ev_b.event_id)
+            if pay_a is None or pay_b is None:
+                continue
+            total_pairs += 1
+            if pay_a == pay_b:
+                correct_pairs += 1
+    if total_pairs == 0:
+        return None
+    return round(correct_pairs / total_pairs, 4)
+
+
 def _derive_final_status(events: list[NormalizedEvent]) -> EventStatus:
     if any(e.status == "timeout" for e in events):
         return "timeout"
@@ -133,10 +175,13 @@ def _compute_kpis(
     traces: list[LinkedTrace],
     verdicts: list[FaultVerdict],
     labels_by_id: dict[str, GroundTruthLabel],
+    event_truth: dict[str, str],
 ) -> TraceKPIs:
     failed_traces = sum(1 for v in verdicts if v.root_hop in HOP_ORDER)
     healthy_traces = sum(1 for v in verdicts if v.root_hop == "none")
     uncertain_traces = sum(1 for v in verdicts if v.root_hop == "uncertain")
+    accuracy = _compute_accuracy(verdicts, labels_by_id)
+    linking_precision = _compute_linking_precision(traces, event_truth)
     median_triage = (
         round(statistics.median(v.triage_time_ms for v in verdicts), 4)
         if verdicts
@@ -147,7 +192,9 @@ def _compute_kpis(
         failed_traces=failed_traces,
         healthy_traces=healthy_traces,
         uncertain_traces=uncertain_traces,
-        accuracy_vs_ground_truth=_compute_accuracy(verdicts, labels_by_id),
+        linking_precision=linking_precision,
+        root_hop_accuracy=accuracy,
+        accuracy_vs_ground_truth=accuracy,
         median_triage_time_ms=median_triage,
     )
 
@@ -160,8 +207,8 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(
     title="HopTrace API",
-    description="Multi-Hop Payment Failure Isolator (Phase 2 Happy Path Pipeline)",
-    version="0.2.0",
+    description="Multi-Hop Payment Failure Isolator (Phase 3 Chaos & Hybrid Linking)",
+    version="0.3.0",
     lifespan=lifespan,
 )
 
@@ -185,22 +232,38 @@ def health_check() -> HealthResponse:
 
 @app.post("/api/simulate", response_model=SimulateResponse, tags=["pipeline"])
 def simulate_payments(payload: SimulateRequest | None = None) -> SimulateResponse:
-    """Generate clean deterministic multi-hop logs, mask PII, and persist to SQLite."""
+    """Generate multi-hop logs (realistic chaos or clean), mask PII, and persist."""
     request = payload or SimulateRequest()
     if request.reset:
         clear_all_tables()
 
-    raw_logs, labels = generate_clean_batch(
-        num_payments=request.num_payments,
-        seed=request.seed,
-    )
+    if request.mode == "clean":
+        raw_logs, labels = generate_clean_batch(
+            num_payments=request.num_payments,
+            seed=request.seed,
+        )
+        event_truth: dict[str, str] = {}
+        scenario_used = "clean"
+    else:
+        raw_logs, labels, event_truth = generate_realistic_batch(
+            num_payments=request.num_payments,
+            missing_id_rate=request.missing_id_rate,
+            seed=request.seed,
+            scenario=request.scenario,
+        )
+        scenario_used = request.scenario
+
     events = clean_and_normalize(raw_logs)
 
     events_persisted = insert_events(events)
     labels_persisted = insert_ground_truth_labels(labels)
+    if event_truth:
+        insert_event_ground_truth(event_truth)
 
     return SimulateResponse(
         status="ok",
+        mode=request.mode,
+        scenario=scenario_used,
         num_payments=request.num_payments,
         raw_logs_count=len(raw_logs),
         events_persisted=events_persisted,
@@ -211,7 +274,7 @@ def simulate_payments(payload: SimulateRequest | None = None) -> SimulateRespons
 
 @app.post("/api/analyze", response_model=AnalyzeResponse, tags=["pipeline"])
 def analyze_traces() -> AnalyzeResponse:
-    """Run exact linking, timeline sorting, and V1 root-cause detection."""
+    """Run hybrid exact+fuzzy linking, skew-resilient timelines, and V2 fault detection."""
     events = get_events()
     if not events:
         raise HTTPException(
@@ -219,7 +282,7 @@ def analyze_traces() -> AnalyzeResponse:
             detail="No normalized events found. Run POST /api/simulate first.",
         )
 
-    linked = link_events_exact(events)
+    linked = link_events(events)
     timelines = [build_timeline(trace) for trace in linked]
     verdicts = [detect_root_hop(trace) for trace in timelines]
 
@@ -227,14 +290,18 @@ def analyze_traces() -> AnalyzeResponse:
     insert_fault_verdicts(verdicts)
 
     labels_by_id = {lbl.trace_id: lbl for lbl in get_ground_truth_labels()}
-    kpis = _compute_kpis(timelines, verdicts, labels_by_id)
+    event_truth = get_event_ground_truth()
+    kpis = _compute_kpis(timelines, verdicts, labels_by_id, event_truth)
 
     return AnalyzeResponse(
         status="ok",
         total_traces=kpis.total_traces,
         failed_traces=kpis.failed_traces,
         healthy_traces=kpis.healthy_traces,
+        uncertain_count=kpis.uncertain_traces,
         uncertain_traces=kpis.uncertain_traces,
+        linking_precision=kpis.linking_precision,
+        root_hop_accuracy=kpis.root_hop_accuracy,
         accuracy_vs_ground_truth=kpis.accuracy_vs_ground_truth,
         median_triage_time_ms=kpis.median_triage_time_ms or 0.0,
     )
@@ -247,6 +314,7 @@ def list_traces() -> TraceListResponse:
     verdicts = get_fault_verdicts()
     verdicts_by_id = {v.trace_id: v for v in verdicts}
     labels_by_id = {lbl.trace_id: lbl for lbl in get_ground_truth_labels()}
+    event_truth = get_event_ground_truth()
 
     items = [
         TraceSummaryItem(
@@ -262,7 +330,7 @@ def list_traces() -> TraceListResponse:
         )
         for trace in traces
     ]
-    kpis = _compute_kpis(traces, verdicts, labels_by_id)
+    kpis = _compute_kpis(traces, verdicts, labels_by_id, event_truth)
     return TraceListResponse(kpis=kpis, traces=items, total=len(items))
 
 

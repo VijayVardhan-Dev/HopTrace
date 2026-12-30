@@ -249,7 +249,8 @@ def test_fastapi_end_to_end_pipeline(
 
         # Simulate 50 clean payments
         sim_res = client.post(
-            "/api/simulate", json={"num_payments": 50, "seed": 42, "reset": True}
+            "/api/simulate",
+            json={"mode": "clean", "num_payments": 50, "seed": 42, "reset": True},
         )
         assert sim_res.status_code == 200
         sim_data = sim_res.json()
