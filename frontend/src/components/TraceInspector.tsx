@@ -25,6 +25,7 @@ import {
   ExpressiveShapeBadge,
   ExpressiveWavyProgress,
 } from "./ExpressiveShapes";
+import { ManualRawLogsView } from "./ManualRawLogsView";
 
 interface TraceInspectorProps {
   traceId: string | null;
@@ -118,6 +119,9 @@ export function TraceInspector({
   const dialogRef = useRef<MdDialogEl>(null);
   const copyTimerRef = useRef<number | null>(null);
   const [copiedBrief, setCopiedBrief] = useState(false);
+  const autoTabRef = useRef<HTMLElement>(null);
+  const manualTabRef = useRef<HTMLElement>(null);
+  const [viewMode, setViewMode] = useState<"auto" | "manual">("auto");
 
   useEffect(() => {
     setCopiedBrief(false);
@@ -148,6 +152,27 @@ export function TraceInspector({
       setCopiedBrief(false);
       copyTimerRef.current = null;
     }, 2000);
+  };
+
+  const handleToggleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (
+      e.key === "ArrowLeft" ||
+      e.key === "ArrowRight" ||
+      e.key === "Home" ||
+      e.key === "End"
+    ) {
+      e.preventDefault();
+      const next: "auto" | "manual" =
+        e.key === "Home"
+          ? "auto"
+          : e.key === "End"
+            ? "manual"
+            : viewMode === "auto"
+              ? "manual"
+              : "auto";
+      setViewMode(next);
+      (next === "auto" ? autoTabRef : manualTabRef).current?.focus();
+    }
   };
 
   useEffect(() => {
@@ -273,6 +298,43 @@ export function TraceInspector({
       </div>
 
       <div slot="content" className="ht-dialog-content">
+        <div
+          className="m3e-connected-group"
+          role="tablist"
+          aria-label="Trace view mode"
+          onKeyDown={handleToggleKeyDown}
+        >
+          <md-gb-button
+            ref={autoTabRef}
+            color={viewMode === "auto" ? "filled" : "tonal"}
+            size="xs"
+            type="toggle"
+            selected={viewMode === "auto"}
+            data-active={viewMode === "auto" ? "true" : "false"}
+            role="tab"
+            aria-selected={viewMode === "auto"}
+            aria-controls="trace-panel-auto"
+            tabIndex={viewMode === "auto" ? 0 : -1}
+            onClick={() => setViewMode("auto")}
+          >
+            <span>Auto (HopTrace) · 0.26 ms</span>
+          </md-gb-button>
+          <md-gb-button
+            ref={manualTabRef}
+            color={viewMode === "manual" ? "filled" : "tonal"}
+            size="xs"
+            type="toggle"
+            selected={viewMode === "manual"}
+            data-active={viewMode === "manual" ? "true" : "false"}
+            role="tab"
+            aria-selected={viewMode === "manual"}
+            aria-controls="trace-panel-manual"
+            tabIndex={viewMode === "manual" ? 0 : -1}
+            onClick={() => setViewMode("manual")}
+          >
+            <span>Manual (Raw Logs) · ~72 s est.</span>
+          </md-gb-button>
+        </div>
         {loading ? (
           <div className="ht-dialog-loading m3e-body-md">
             <ExpressiveLoadingIndicator size={56} label="Loading payment steps" />
@@ -286,7 +348,10 @@ export function TraceInspector({
             </div>
           </md-gb-card>
         ) : detail ? (
-          <>
+          viewMode === "manual" ? (
+            <ManualRawLogsView events={events} />
+          ) : (
+            <div id="trace-panel-auto" role="tabpanel" style={{ display: "contents" }}>
             <md-gb-card
               color="filled"
               className={verdictCardClass}
@@ -617,7 +682,8 @@ export function TraceInspector({
                 </md-gb-list>
               </section>
             )}
-          </>
+            </div>
+          )
         ) : null}
       </div>
 
