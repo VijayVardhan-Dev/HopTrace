@@ -1,4 +1,9 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Check, Copy } from "lucide-react";
+import {
+  buildTraceEscalationBrief,
+  copyToClipboard,
+} from "../lib/escalationBrief";
 import {
   HOP_LABELS,
   HOP_ORDER,
@@ -111,6 +116,39 @@ export function TraceInspector({
   onClose,
 }: TraceInspectorProps) {
   const dialogRef = useRef<MdDialogEl>(null);
+  const copyTimerRef = useRef<number | null>(null);
+  const [copiedBrief, setCopiedBrief] = useState(false);
+
+  useEffect(() => {
+    setCopiedBrief(false);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = null;
+    }
+  }, [traceId]);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleCopyBrief = async () => {
+    if (!detail) return;
+    const brief = buildTraceEscalationBrief(detail);
+    const ok = await copyToClipboard(brief);
+    if (!ok) return;
+    setCopiedBrief(true);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopiedBrief(false);
+      copyTimerRef.current = null;
+    }, 2000);
+  };
 
   useEffect(() => {
     const el = dialogRef.current;
@@ -204,14 +242,34 @@ export function TraceInspector({
             </p>
           )}
         </div>
-        <md-gb-icon-button
-          color="tonal"
-          size="sm"
-          aria-label="Close payment details"
-          onClick={closeSheet}
-        >
-          <md-gb-icon>close</md-gb-icon>
-        </md-gb-icon-button>
+        <div className="ht-cell-inline" style={{ flexShrink: 0 }}>
+          {detail && (
+            <md-gb-button
+              color="tonal"
+              size="xs"
+              aria-label="Copy escalation brief"
+              onClick={(e: React.MouseEvent) => {
+                e.stopPropagation();
+                void handleCopyBrief();
+              }}
+            >
+              {copiedBrief ? (
+                <Check size={14} aria-hidden="true" />
+              ) : (
+                <Copy size={14} aria-hidden="true" />
+              )}
+              <span>{copiedBrief ? "Copied" : "Copy brief"}</span>
+            </md-gb-button>
+          )}
+          <md-gb-icon-button
+            color="tonal"
+            size="sm"
+            aria-label="Close payment details"
+            onClick={closeSheet}
+          >
+            <md-gb-icon>close</md-gb-icon>
+          </md-gb-icon-button>
+        </div>
       </div>
 
       <div slot="content" className="ht-dialog-content">

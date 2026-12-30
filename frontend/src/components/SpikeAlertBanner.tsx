@@ -1,3 +1,9 @@
+import { useEffect, useRef, useState } from "react";
+import { Check, Copy } from "lucide-react";
+import {
+  buildSpikeEscalationBrief,
+  copyToClipboard,
+} from "../lib/escalationBrief";
 import { HOP_LABELS } from "../lib/format";
 import type { SpikeAlert } from "../types/hoptrace";
 
@@ -12,12 +18,37 @@ export function SpikeAlertBanner({
   onInspectSpike,
   onDismiss,
 }: SpikeAlertBannerProps) {
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+      }
+    };
+  }, []);
+
   if (alerts.length === 0) return null;
+
+  const handleCopyAlert = async (alert: SpikeAlert) => {
+    const ok = await copyToClipboard(buildSpikeEscalationBrief(alert));
+    if (!ok) return;
+    setCopiedId(alert.alert_id);
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+    }
+    timerRef.current = window.setTimeout(() => {
+      setCopiedId(null);
+      timerRef.current = null;
+    }, 2000);
+  };
 
   return (
     <section className="ht-spike-strip" aria-label="Active spike alerts">
       {alerts.map((alert) => {
         const hopLabel = HOP_LABELS[alert.dominant_hop];
+        const isCopied = copiedId === alert.alert_id;
         return (
           <div
             key={alert.alert_id}
@@ -31,6 +62,19 @@ export function SpikeAlertBanner({
               {alert.failure_count} failed · {Math.round(alert.failure_rate * 100)}%
               · {Math.round(alert.detection_lag_sec)}s
             </span>
+            <button
+              type="button"
+              className="ht-spike-copy m3e-label-md"
+              aria-label={`Copy ${hopLabel} spike alert`}
+              onClick={() => void handleCopyAlert(alert)}
+            >
+              {isCopied ? (
+                <Check size={14} aria-hidden="true" />
+              ) : (
+                <Copy size={14} aria-hidden="true" />
+              )}
+              <span>{isCopied ? "Copied" : "Copy alert"}</span>
+            </button>
             <button
               type="button"
               className="ht-spike-action m3e-label-md"
