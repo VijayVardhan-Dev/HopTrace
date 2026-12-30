@@ -13,7 +13,7 @@ HopName = Literal["checkout", "payment_gateway", "fraud_engine", "bank_api"]
 EventStatus = Literal["success", "failed", "timeout", "pending"]
 LinkMethod = Literal["exact", "fuzzy", "mixed"]
 RootHop = Literal[
-    "checkout", "payment_gateway", "fraud_engine", "bank_api", "uncertain"
+    "checkout", "payment_gateway", "fraud_engine", "bank_api", "none", "uncertain"
 ]
 TrueRootHop = Literal[
     "checkout", "payment_gateway", "fraud_engine", "bank_api", "none"

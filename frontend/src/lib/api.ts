@@ -1,6 +1,8 @@
 import type {
+  AnalyzeResponse,
   HealthResponse,
-  StubResponse,
+  SimulateRequest,
+  SimulateResponse,
   TraceDetailResponse,
   TraceListResponse,
 } from "../types/hoptrace";
@@ -50,12 +52,17 @@ export function getHealth(): Promise<HealthResponse> {
   return requestJson<HealthResponse>("/health");
 }
 
-export function simulatePayments(): Promise<StubResponse> {
-  return requestJson<StubResponse>("/simulate", { method: "POST" });
+export function simulatePayments(
+  payload: SimulateRequest = {}
+): Promise<SimulateResponse> {
+  return requestJson<SimulateResponse>("/simulate", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
 }
 
-export function analyzeTraces(): Promise<StubResponse> {
-  return requestJson<StubResponse>("/analyze", { method: "POST" });
+export function analyzeTraces(): Promise<AnalyzeResponse> {
+  return requestJson<AnalyzeResponse>("/analyze", { method: "POST" });
 }
 
 export function listTraces(): Promise<TraceListResponse> {

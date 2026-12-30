@@ -59,7 +59,7 @@ CREATE TABLE IF NOT EXISTS linked_traces (
 
 CREATE TABLE IF NOT EXISTS fault_verdicts (
     trace_id TEXT PRIMARY KEY,
-    root_hop TEXT NOT NULL CHECK (root_hop IN ('checkout', 'payment_gateway', 'fraud_engine', 'bank_api', 'uncertain')),
+    root_hop TEXT NOT NULL CHECK (root_hop IN ('checkout', 'payment_gateway', 'fraud_engine', 'bank_api', 'none', 'uncertain')),
     confidence REAL NOT NULL CHECK (confidence >= 0.0 AND confidence <= 1.0),
     reason TEXT NOT NULL,
     evidence_json TEXT NOT NULL,
@@ -101,6 +101,28 @@ def init_db(db_path: Path | str | None = None) -> Path:
     resolved = _resolve_db_path(db_path)
     with get_connection(resolved) as conn:
         conn.executescript(SCHEMA_SQL)
+        # Upgrade Phase 1 fault_verdicts CHECK constraint if 'none' is missing.
+        row = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='fault_verdicts'"
+        ).fetchone()
+        if row is not None and "'none'" not in (row["sql"] or ""):
+            conn.executescript(
+                """
+                ALTER TABLE fault_verdicts RENAME TO fault_verdicts_legacy;
+                CREATE TABLE fault_verdicts (
+                    trace_id TEXT PRIMARY KEY,
+                    root_hop TEXT NOT NULL CHECK (root_hop IN ('checkout', 'payment_gateway', 'fraud_engine', 'bank_api', 'none', 'uncertain')),
+                    confidence REAL NOT NULL CHECK (confidence >= 0.0 AND confidence <= 1.0),
+                    reason TEXT NOT NULL,
+                    evidence_json TEXT NOT NULL,
+                    triage_time_ms REAL NOT NULL CHECK (triage_time_ms >= 0.0)
+                );
+                INSERT INTO fault_verdicts
+                    SELECT trace_id, root_hop, confidence, reason, evidence_json, triage_time_ms
+                    FROM fault_verdicts_legacy;
+                DROP TABLE fault_verdicts_legacy;
+                """
+            )
     return resolved
 
 
