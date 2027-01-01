@@ -2690,8 +2690,8 @@ body {
     padding: 12px 14px;
   }
 
-  /* Dialogs -> Modern M3 Bottom Sheet (keep Welcome & About cleanly centered) */
-  .ht-dialog:not(.ht-welcome-dialog):not(.ht-about-dialog),
+  /* Dialogs -> Modern M3 Bottom Sheet (keep Welcome centered; About & Benchmark full-page) */
+  .ht-dialog:not(.ht-welcome-dialog):not(.ht-about-dialog):not(.ht-benchmark-dialog),
   .ht-theme-dialog,
   .ht-upload-dialog {
     width: 100vw;
@@ -2738,28 +2738,55 @@ body {
   --md-dialog-container-shape: 28px 28px 0 0;
 }
 
-/* ---------- About Developers Modal (M3 Expressive + Tonal Photo Filter) ---------- */
-.ht-about-dialog {
-  width: min(820px, calc(100vw - 28px));
-  max-width: min(820px, calc(100vw - 28px));
-  max-height: min(84dvh, 740px);
-  margin: auto;
-  --md-dialog-container-shape: 28px;
+/* ---------- Smooth Bottom-to-Up Page & Dialog Entrance ---------- */
+@keyframes ht-page-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 44px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
 }
 
-.ht-about-dialog .ht-dialog-content {
+.ht-dialog[open],
+.ht-mobile-sheet[open] {
+  animation: ht-page-rise 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* ---------- Full-Page M3 Views (About Team & Benchmark) ---------- */
+.ht-about-dialog,
+.ht-benchmark-dialog {
+  width: 100vw;
+  max-width: 100vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0;
+  border-radius: 0;
+  z-index: 100;
+  --md-dialog-container-shape: 0px;
+  --md-dialog-container-color: var(--md-sys-color-surface);
+}
+
+.ht-about-dialog .ht-dialog-headline,
+.ht-benchmark-dialog .ht-dialog-headline,
+.ht-about-dialog .ht-dialog-content,
+.ht-benchmark-dialog .ht-dialog-content,
+.ht-about-dialog [slot="actions"],
+.ht-benchmark-dialog [slot="actions"] {
+  width: 100%;
+  max-width: 960px;
+  margin-inline: auto;
   min-width: 0;
 }
 
-@media (max-width: 680px) {
-  .ht-about-dialog {
-    width: calc(100vw - 24px);
-    max-width: calc(100vw - 24px);
-    max-height: 82dvh;
-    margin: auto;
-    --md-dialog-container-shape: 28px;
-  }
+.ht-about-dialog .ht-dialog-content,
+.ht-benchmark-dialog .ht-dialog-content {
+  padding-bottom: 24px;
 }
+
+/* ---------- About Developers Modal (M3 Expressive + Tonal Photo Filter) ---------- */
 
 .ht-repo-card::part(card) {
   background-color: var(--md-sys-color-surface-container);
@@ -3409,7 +3436,9 @@ body.ht-sheet-open .ht-mobile-dock {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ht-ambient-shape {
+  .ht-ambient-shape,
+  .ht-dialog[open],
+  .ht-mobile-sheet[open] {
     animation: none;
   }
 }

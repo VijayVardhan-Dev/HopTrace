@@ -154,7 +154,7 @@ export function BenchmarkModal({
   return (
     <md-dialog
       ref={dialogRef}
-      className="ht-dialog"
+      className="ht-dialog ht-benchmark-dialog"
       aria-label="HopTrace vs Manual Log Search Benchmark"
     >
       <div slot="headline" className="ht-dialog-headline">
