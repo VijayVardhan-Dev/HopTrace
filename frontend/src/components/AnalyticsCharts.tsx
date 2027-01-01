@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { memo, useMemo } from "react";
 import {
   Bar,
   BarChart,
@@ -89,7 +89,7 @@ function SpikeStampLabel(props: {
   );
 }
 
-export function AnalyticsCharts({
+export const AnalyticsCharts = memo(function AnalyticsCharts({
   timelineBuckets,
   hopBreakdown,
   selectedHop,
@@ -288,4 +288,4 @@ export function AnalyticsCharts({
       </md-gb-card>
     </section>
   );
-}
+});

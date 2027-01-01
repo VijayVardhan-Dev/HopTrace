@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { memo, useEffect, useRef } from "react";
 import {
   HOP_LABELS,
   LINK_LABELS,
@@ -52,7 +52,7 @@ function linkPillClass(method: TraceSummaryItem["link_method"]): string {
   return "ht-pill ht-pill--primary";
 }
 
-export function TraceTable({
+export const TraceTable = memo(function TraceTable({
   traces,
   activeTab,
   searchQuery,
@@ -324,4 +324,4 @@ export function TraceTable({
       </div>
     </md-gb-card>
   );
-}
+});

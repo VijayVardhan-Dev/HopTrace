@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { formatMs, formatPercent } from "../lib/format";
 import type { TraceKPIs } from "../types/hoptrace";
 import { ExpressiveShapeBadge, ExpressiveWavyRing } from "./ExpressiveShapes";
@@ -6,7 +7,7 @@ interface KpiStripProps {
   kpis: TraceKPIs;
 }
 
-export function KpiStrip({ kpis }: KpiStripProps) {
+export const KpiStrip = memo(function KpiStrip({ kpis }: KpiStripProps) {
   const failedShare =
     kpis.total_traces > 0 ? kpis.failed_traces / kpis.total_traces : 0;
   const accuracy = kpis.root_hop_accuracy ?? 0;
@@ -136,4 +137,4 @@ export function KpiStrip({ kpis }: KpiStripProps) {
       </md-gb-card>
     </section>
   );
-}
+});

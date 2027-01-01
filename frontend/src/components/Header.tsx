@@ -86,6 +86,13 @@ export function Header({
     if (!el) return;
     if (controlsOpen && !el.open) el.open = true;
     else if (!controlsOpen && el.open) el.open = false;
+
+    if (controlsOpen) {
+      document.body.classList.add("ht-sheet-open");
+      return () => {
+        document.body.classList.remove("ht-sheet-open");
+      };
+    }
   }, [controlsOpen]);
 
   useEffect(() => {

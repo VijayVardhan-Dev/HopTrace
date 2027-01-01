@@ -54,6 +54,27 @@ export default defineConfig({
       ],
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes("node_modules")) return;
+          if (id.includes("recharts") || id.includes("d3-") || id.includes("victory-vendor")) {
+            return "vendor-charts";
+          }
+          if (id.includes("@material/web") || id.includes("@material/material-color-utilities") || id.includes("lit")) {
+            return "vendor-material";
+          }
+          if (id.includes("lucide-react")) {
+            return "vendor-icons";
+          }
+          if (id.includes("react-dom") || id.includes("/react/") || id.includes("\\react\\")) {
+            return "vendor-react";
+          }
+        },
+      },
+    },
+  },
   server: {
     port: 5173,
     proxy: {

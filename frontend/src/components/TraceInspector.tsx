@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { Check, Copy, Info, RotateCcw } from "lucide-react";
 import {
   buildTraceEscalationBrief,
@@ -25,7 +25,9 @@ import {
   ExpressiveShapeBadge,
   ExpressiveWavyProgress,
 } from "./ExpressiveShapes";
-import { ManualRawLogsView } from "./ManualRawLogsView";
+const ManualRawLogsView = lazy(() =>
+  import("./ManualRawLogsView").then((m) => ({ default: m.ManualRawLogsView }))
+);
 
 interface TraceInspectorProps {
   traceId: string | null;
@@ -379,7 +381,16 @@ export function TraceInspector({
           </md-gb-card>
         ) : detail ? (
           viewMode === "manual" ? (
-            <ManualRawLogsView events={events} />
+            <Suspense
+              fallback={
+                <div className="ht-dialog-loading m3e-body-sm">
+                  <ExpressiveLoadingIndicator size={40} label="Loading raw logs" />
+                  <span>Loading raw logs…</span>
+                </div>
+              }
+            >
+              <ManualRawLogsView events={events} />
+            </Suspense>
           ) : (
             <div id="trace-panel-auto" role="tabpanel" style={{ display: "contents" }}>
             <md-gb-card

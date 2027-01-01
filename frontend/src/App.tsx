@@ -1,14 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { AboutModal } from "./components/AboutModal";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
 import { AnalyticsCharts } from "./components/AnalyticsCharts";
-import { BenchmarkModal } from "./components/BenchmarkModal";
 import {
   DEMO_PRESETS,
   DemoPresetsBar,
   type DemoPreset,
   type DemoPresetId,
 } from "./components/DemoPresetsBar";
-import { WelcomeModal } from "./components/WelcomeModal";
 import {
   AmbientM3Background,
   ExpressiveLoadingIndicator,
@@ -17,10 +14,24 @@ import {
 import { Header, type HealthState } from "./components/Header";
 import { KpiStrip } from "./components/KpiStrip";
 import { SpikeAlertBanner } from "./components/SpikeAlertBanner";
-import { ThemeDialog } from "./components/ThemeDialog";
 import { TraceInspector } from "./components/TraceInspector";
 import { TraceTable, type TraceFilterTab } from "./components/TraceTable";
-import { UploadLogsModal } from "./components/UploadLogsModal";
+
+const AboutModal = lazy(() =>
+  import("./components/AboutModal").then((m) => ({ default: m.AboutModal }))
+);
+const BenchmarkModal = lazy(() =>
+  import("./components/BenchmarkModal").then((m) => ({ default: m.BenchmarkModal }))
+);
+const ThemeDialog = lazy(() =>
+  import("./components/ThemeDialog").then((m) => ({ default: m.ThemeDialog }))
+);
+const UploadLogsModal = lazy(() =>
+  import("./components/UploadLogsModal").then((m) => ({ default: m.UploadLogsModal }))
+);
+const WelcomeModal = lazy(() =>
+  import("./components/WelcomeModal").then((m) => ({ default: m.WelcomeModal }))
+);
 import {
   analyzeTraces,
   getHealth,
@@ -97,6 +108,23 @@ function App() {
       // ignore storage errors in restricted contexts
     }
   }, []);
+
+  // Lock background scroll & hide floating mobile dock whenever any overlay is open
+  const anyOverlayOpen =
+    benchmarkOpen ||
+    themeOpen ||
+    uploadOpen ||
+    aboutOpen ||
+    welcomeOpen ||
+    Boolean(selectedTraceId);
+
+  useEffect(() => {
+    if (!anyOverlayOpen) return;
+    document.body.classList.add("ht-overlay-open");
+    return () => {
+      document.body.classList.remove("ht-overlay-open");
+    };
+  }, [anyOverlayOpen]);
 
   // Theme state (M3 Expressive dynamic palette + light/dark/system)
   const [themeSettings, setThemeSettings] = useState<ThemeSettings>(() =>
@@ -606,38 +634,50 @@ function App() {
         onClose={() => setSelectedTraceId(null)}
       />
 
-      <BenchmarkModal
-        open={benchmarkOpen}
-        scenario={scenario}
-        missingIdRate={missingIdRate}
-        onClose={() => setBenchmarkOpen(false)}
-      />
+      <Suspense fallback={null}>
+        {benchmarkOpen && (
+          <BenchmarkModal
+            open={benchmarkOpen}
+            scenario={scenario}
+            missingIdRate={missingIdRate}
+            onClose={() => setBenchmarkOpen(false)}
+          />
+        )}
 
-      <ThemeDialog
-        open={themeOpen}
-        isDark={isDark}
-        settings={themeSettings}
-        onChange={setThemeSettings}
-        onClose={() => setThemeOpen(false)}
-      />
+        {themeOpen && (
+          <ThemeDialog
+            open={themeOpen}
+            isDark={isDark}
+            settings={themeSettings}
+            onChange={setThemeSettings}
+            onClose={() => setThemeOpen(false)}
+          />
+        )}
 
-      <UploadLogsModal
-        open={uploadOpen}
-        onClose={() => setUploadOpen(false)}
-        onIngested={(result, label) => void handleIngested(result, label)}
-      />
+        {uploadOpen && (
+          <UploadLogsModal
+            open={uploadOpen}
+            onClose={() => setUploadOpen(false)}
+            onIngested={(result, label) => void handleIngested(result, label)}
+          />
+        )}
 
-      <AboutModal
-        open={aboutOpen}
-        onClose={() => setAboutOpen(false)}
-      />
+        {aboutOpen && (
+          <AboutModal
+            open={aboutOpen}
+            onClose={() => setAboutOpen(false)}
+          />
+        )}
 
-      <WelcomeModal
-        open={welcomeOpen}
-        onClose={handleCloseWelcome}
-        onOpenAbout={() => setAboutOpen(true)}
-        onTryRealWorld={() => void handleSelectDemoPreset(DEMO_PRESETS[0])}
-      />
+        {welcomeOpen && (
+          <WelcomeModal
+            open={welcomeOpen}
+            onClose={handleCloseWelcome}
+            onOpenAbout={() => setAboutOpen(true)}
+            onTryRealWorld={() => void handleSelectDemoPreset(DEMO_PRESETS[0])}
+          />
+        )}
+      </Suspense>
     </div>
   );
 }
