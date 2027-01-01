@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { AboutModal } from "./components/AboutModal";
 import { AnalyticsCharts } from "./components/AnalyticsCharts";
 import { BenchmarkModal } from "./components/BenchmarkModal";
 import {
+  DEMO_PRESETS,
   DemoPresetsBar,
   type DemoPreset,
   type DemoPresetId,
 } from "./components/DemoPresetsBar";
+import { WelcomeModal } from "./components/WelcomeModal";
 import {
+  AmbientM3Background,
   ExpressiveLoadingIndicator,
   ExpressiveShapeBadge,
 } from "./components/ExpressiveShapes";
@@ -71,11 +75,28 @@ function App() {
   const [detailLoading, setDetailLoading] = useState<boolean>(false);
   const [detailError, setDetailError] = useState<string | null>(null);
 
-  // Benchmark, Theme & Upload dialogs
+  // Benchmark, Theme, Upload, About & First-Time Welcome dialogs
   const [benchmarkOpen, setBenchmarkOpen] = useState<boolean>(false);
   const [themeOpen, setThemeOpen] = useState<boolean>(false);
   const [uploadOpen, setUploadOpen] = useState<boolean>(false);
+  const [aboutOpen, setAboutOpen] = useState<boolean>(false);
+  const [welcomeOpen, setWelcomeOpen] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem("hoptrace_welcome_seen_v1") !== "1";
+    } catch {
+      return false;
+    }
+  });
   const [ingestBanner, setIngestBanner] = useState<string | null>(null);
+
+  const handleCloseWelcome = useCallback(() => {
+    setWelcomeOpen(false);
+    try {
+      window.localStorage.setItem("hoptrace_welcome_seen_v1", "1");
+    } catch {
+      // ignore storage errors in restricted contexts
+    }
+  }, []);
 
   // Theme state (M3 Expressive dynamic palette + light/dark/system)
   const [themeSettings, setThemeSettings] = useState<ThemeSettings>(() =>
@@ -373,7 +394,11 @@ function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        if (themeOpen) {
+        if (welcomeOpen) {
+          handleCloseWelcome();
+        } else if (aboutOpen) {
+          setAboutOpen(false);
+        } else if (themeOpen) {
           setThemeOpen(false);
         } else if (uploadOpen) {
           setUploadOpen(false);
@@ -384,7 +409,7 @@ function App() {
         }
         return;
       }
-      if (benchmarkOpen || themeOpen || uploadOpen) return;
+      if (benchmarkOpen || themeOpen || uploadOpen || aboutOpen || welcomeOpen) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -416,12 +441,13 @@ function App() {
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [benchmarkOpen, themeOpen, uploadOpen, filteredTraces, selectedTraceId, openTrace]);
+  }, [benchmarkOpen, themeOpen, uploadOpen, aboutOpen, welcomeOpen, handleCloseWelcome, filteredTraces, selectedTraceId, openTrace]);
 
   const hasTraces = (data?.total ?? 0) > 0;
 
   return (
     <div className="ht-shell">
+      <AmbientM3Background />
       <Header
         health={health}
         scenario={scenario}
@@ -435,6 +461,8 @@ function App() {
         onRunAndAnalyze={() => void handleRunAndAnalyze()}
         onOpenBenchmark={() => setBenchmarkOpen(true)}
         onOpenUploadLogs={() => setUploadOpen(true)}
+        onOpenAbout={() => setAboutOpen(true)}
+        onOpenGuide={() => setWelcomeOpen(true)}
       />
 
       <main className="ht-main">
@@ -597,6 +625,18 @@ function App() {
         open={uploadOpen}
         onClose={() => setUploadOpen(false)}
         onIngested={(result, label) => void handleIngested(result, label)}
+      />
+
+      <AboutModal
+        open={aboutOpen}
+        onClose={() => setAboutOpen(false)}
+      />
+
+      <WelcomeModal
+        open={welcomeOpen}
+        onClose={handleCloseWelcome}
+        onOpenAbout={() => setAboutOpen(true)}
+        onTryRealWorld={() => void handleSelectDemoPreset(DEMO_PRESETS[0])}
       />
     </div>
   );

@@ -19,6 +19,7 @@ export function SpikeAlertBanner({
   onDismiss,
 }: SpikeAlertBannerProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState(false);
   const timerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -30,6 +31,10 @@ export function SpikeAlertBanner({
   }, []);
 
   if (alerts.length === 0) return null;
+
+  const MAX_COLLAPSED = 1;
+  const hiddenCount = Math.max(0, alerts.length - MAX_COLLAPSED);
+  const displayedAlerts = expanded ? alerts : alerts.slice(0, MAX_COLLAPSED);
 
   const handleCopyAlert = async (alert: SpikeAlert) => {
     const ok = await copyToClipboard(buildSpikeEscalationBrief(alert));
@@ -46,7 +51,7 @@ export function SpikeAlertBanner({
 
   return (
     <section className="ht-spike-strip" aria-label="Active spike alerts">
-      {alerts.map((alert) => {
+      {displayedAlerts.map((alert) => {
         const hopLabel = HOP_LABELS[alert.dominant_hop];
         const isCopied = copiedId === alert.alert_id;
         return (
@@ -73,7 +78,7 @@ export function SpikeAlertBanner({
               ) : (
                 <Copy size={14} aria-hidden="true" />
               )}
-              <span>{isCopied ? "Copied" : "Copy alert"}</span>
+              <span>{isCopied ? "Copied" : "Copy"}</span>
             </button>
             <button
               type="button"
@@ -95,6 +100,16 @@ export function SpikeAlertBanner({
           </div>
         );
       })}
+
+      {hiddenCount > 0 && (
+        <button
+          type="button"
+          className="ht-spike-toggle m3e-label-md"
+          onClick={() => setExpanded((prev) => !prev)}
+        >
+          {expanded ? "Show fewer" : `+${hiddenCount} more alert${hiddenCount === 1 ? "" : "s"}`}
+        </button>
+      )}
     </section>
   );
 }

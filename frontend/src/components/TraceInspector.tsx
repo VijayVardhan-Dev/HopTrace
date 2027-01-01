@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, Info, RotateCcw } from "lucide-react";
 import {
   buildTraceEscalationBrief,
   copyToClipboard,
@@ -122,6 +122,9 @@ export function TraceInspector({
   const autoTabRef = useRef<HTMLElement>(null);
   const manualTabRef = useRef<HTMLElement>(null);
   const [viewMode, setViewMode] = useState<"auto" | "manual">("auto");
+  const [animStep, setAnimStep] = useState<number>(4);
+  const [replayNonce, setReplayNonce] = useState<number>(0);
+  const [showLegend, setShowLegend] = useState<boolean>(false);
 
   useEffect(() => {
     setCopiedBrief(false);
@@ -130,6 +133,27 @@ export function TraceInspector({
       copyTimerRef.current = null;
     }
   }, [traceId]);
+
+  useEffect(() => {
+    if (!traceId || !detail || viewMode !== "auto") return;
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (prefersReduced) {
+      setAnimStep(4);
+      return;
+    }
+    setAnimStep(0);
+    const timers = [
+      window.setTimeout(() => setAnimStep(1), 160),
+      window.setTimeout(() => setAnimStep(2), 520),
+      window.setTimeout(() => setAnimStep(3), 880),
+      window.setTimeout(() => setAnimStep(4), 1240),
+    ];
+    return () => {
+      timers.forEach((id) => window.clearTimeout(id));
+    };
+  }, [traceId, detail?.trace.trace_id, viewMode, replayNonce]);
 
   useEffect(() => {
     return () => {
@@ -299,7 +323,7 @@ export function TraceInspector({
 
       <div slot="content" className="ht-dialog-content">
         <div
-          className="m3e-connected-group"
+          className="m3e-connected-group ht-inspector-tabs"
           role="tablist"
           aria-label="Trace view mode"
           onKeyDown={handleToggleKeyDown}
@@ -317,7 +341,10 @@ export function TraceInspector({
             tabIndex={viewMode === "auto" ? 0 : -1}
             onClick={() => setViewMode("auto")}
           >
-            <span>Auto (HopTrace) · 0.26 ms</span>
+            <span>
+              Auto (HopTrace)
+              <span className="ht-tab-meta"> · 0.26 ms</span>
+            </span>
           </md-gb-button>
           <md-gb-button
             ref={manualTabRef}
@@ -332,7 +359,10 @@ export function TraceInspector({
             tabIndex={viewMode === "manual" ? 0 : -1}
             onClick={() => setViewMode("manual")}
           >
-            <span>Manual (Raw Logs) · ~72 s est.</span>
+            <span>
+              Manual (Raw Logs)
+              <span className="ht-tab-meta"> · ~72 s est.</span>
+            </span>
           </md-gb-button>
         </div>
         {loading ? (
@@ -414,48 +444,127 @@ export function TraceInspector({
             >
               <div className="ht-flow-map-head">
                 <h3 className="m3e-title-md">How steps linked</h3>
-                <span className="m3e-label-sm ht-cell-muted">
-                  {detail.link_method === "exact"
-                    ? "All connected via shared IDs"
-                    : `Auto-matched using amount, merchant & time (${formatPercent(detail.link_confidence, 0)} sure)`}
-                </span>
+                <div className="ht-cell-inline">
+                  <span className="m3e-label-sm ht-cell-muted">
+                    {animStep < 4
+                      ? animStep === 0
+                        ? "Scanning raw logs…"
+                        : `Linking step ${Math.min(animStep + 1, 4)} of 4…`
+                      : verdict?.root_hop === "none"
+                        ? "All steps passed"
+                        : detail.link_method === "exact"
+                          ? "All connected via shared IDs"
+                          : `Auto-matched (${formatPercent(detail.link_confidence, 0)} sure)`}
+                  </span>
+                  <button
+                    type="button"
+                    className={`ht-replay-btn m3e-label-sm${showLegend ? " is-active" : ""}`}
+                    aria-label="What do the colors mean?"
+                    aria-expanded={showLegend}
+                    title="Color legend"
+                    onClick={() => setShowLegend((v) => !v)}
+                  >
+                    <Info size={14} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    className="ht-replay-btn m3e-label-sm"
+                    aria-label="Replay linking animation"
+                    onClick={() => setReplayNonce((n) => n + 1)}
+                  >
+                    <RotateCcw size={13} aria-hidden="true" />
+                    <span>Replay</span>
+                  </button>
+                </div>
               </div>
 
-              <div className="ht-flow-map" role="list">
+              {showLegend && (
+                <div className="ht-flow-legend m3e-label-sm" role="note">
+                  <span className="ht-flow-legend-item">
+                    <span className="ht-legend-dot ht-legend-dot--root" />
+                    Root cause
+                  </span>
+                  <span className="ht-flow-legend-item">
+                    <span className="ht-legend-dot ht-legend-dot--cascade" />
+                    Knock-on error
+                  </span>
+                  <span className="ht-flow-legend-item">
+                    <span className="ht-legend-dot ht-legend-dot--ok" />
+                    Passed
+                  </span>
+                  <span className="ht-flow-legend-item">
+                    <span className="ht-legend-dot ht-legend-dot--missing" />
+                    Missing log
+                  </span>
+                  <span className="ht-flow-legend-item">
+                    <span className="ht-legend-line ht-legend-line--exact" />
+                    ID exact
+                  </span>
+                  <span className="ht-flow-legend-item">
+                    <span className="ht-legend-line ht-legend-line--fuzzy" />
+                    auto match
+                  </span>
+                </div>
+              )}
+
+              <div className="ht-flow-map" role="list" data-anim-step={animStep}>
                 {HOP_ORDER.map((hop, idx) => {
                   const hopEvents = eventsByHop.get(hop) ?? [];
                   const lastEvent = hopEvents[hopEvents.length - 1];
                   const isMissing = hopEvents.length === 0;
                   const isRoot = verdict?.root_hop === hop;
-                  const nodeState = isRoot
+                  const isFailedOrTimeout =
+                    lastEvent?.status === "failed" ||
+                    lastEvent?.status === "timeout";
+                  const hasOtherRoot =
+                    Boolean(verdict?.root_hop) &&
+                    verdict?.root_hop !== "none" &&
+                    verdict?.root_hop !== "uncertain" &&
+                    !isRoot;
+                  const isCascade = isFailedOrTimeout && hasOtherRoot;
+                  const isRevealed = animStep >= idx;
+                  const isLocked = animStep >= 4;
+                  const rawNodeState = isRoot
                     ? "root"
                     : isMissing
                       ? "missing"
-                      : lastEvent?.status === "timeout"
-                        ? "warning"
-                        : lastEvent?.status === "failed"
-                          ? "failed"
-                          : "ok";
+                      : isCascade
+                        ? "cascade"
+                        : lastEvent?.status === "timeout"
+                          ? "warning"
+                          : lastEvent?.status === "failed"
+                            ? "cascade"
+                            : "ok";
+                  // Stay neutral while scanning the full chain; reveal root (red) + knock-on (amber) / all green once stitched
+                  const nodeState = !isLocked
+                    ? isMissing
+                      ? "missing"
+                      : "scanning"
+                    : rawNodeState;
                   const nextHop = idx < HOP_ORDER.length - 1 ? HOP_ORDER[idx + 1] : null;
                   const bridge = nextHop
                     ? getBridgeBetween(hop, nextHop, eventsByHop)
                     : null;
+                  const bridgeRevealed = animStep > idx;
 
                   return (
                     <div key={hop} className="ht-flow-slot" role="listitem">
-                      <div className="ht-flow-node" data-state={nodeState}>
+                      <div
+                        className={`ht-flow-node${isRevealed ? " is-revealed" : ""}${isRoot && isLocked ? " is-root-locked" : ""}`}
+                        data-state={nodeState}
+                      >
                         <md-gb-icon
                           className="m3e-icon-filled"
                           style={{ "--md-icon-size": "16px" } as React.CSSProperties}
                         >
-                          {nodeState === "root"
-                            ? "error"
-                            : nodeState === "missing"
-                              ? "remove"
-                              : nodeState === "warning"
-                                ? "schedule"
-                                : nodeState === "failed"
-                                  ? "close"
+                          {nodeState === "scanning"
+                            ? "radio_button_checked"
+                            : nodeState === "root"
+                              ? "error"
+                              : nodeState === "missing"
+                                ? "remove"
+                                : nodeState === "cascade" || nodeState === "warning"
+                                  ? "warning"
                                   : "check_circle"}
                         </md-gb-icon>
                         <span className="m3e-label-sm">
@@ -465,7 +574,7 @@ export function TraceInspector({
 
                       {bridge && (
                         <div
-                          className="ht-flow-connector"
+                          className={`ht-flow-connector${bridgeRevealed ? " is-linked" : ""}`}
                           data-kind={bridge.kind}
                           title={bridge.label}
                           aria-label={`Link to ${HOP_SHORT_LABELS[nextHop!]}: ${bridge.label}`}

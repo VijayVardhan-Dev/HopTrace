@@ -236,3 +236,27 @@ export function ExpressiveWavyProgress({
     </div>
   );
 }
+
+const AMBIENT_SHAPES: readonly {
+  shape: ExpressiveShapeName;
+  className: string;
+}[] = [
+  { shape: "soft-burst", className: "ht-ambient-shape ht-ambient-1" },
+  { shape: "cookie-9", className: "ht-ambient-shape ht-ambient-2" },
+  { shape: "clover-4", className: "ht-ambient-shape ht-ambient-3" },
+  { shape: "sunny", className: "ht-ambient-shape ht-ambient-4" },
+  { shape: "cookie-7", className: "ht-ambient-shape ht-ambient-5" },
+  { shape: "slanted", className: "ht-ambient-shape ht-ambient-6" },
+];
+
+export function AmbientM3Background() {
+  return (
+    <div className="ht-ambient-bg" aria-hidden="true">
+      {AMBIENT_SHAPES.map((item, idx) => (
+        <svg key={idx} viewBox="0 0 100 100" className={item.className}>
+          <path d={SHAPE_PATHS[item.shape]} fill="currentColor" />
+        </svg>
+      ))}
+    </div>
+  );
+}

@@ -163,7 +163,7 @@ export function TraceTable({
         </div>
       </div>
 
-      <div className="ht-table-scroll">
+      <div className="ht-table-scroll ht-desktop-table">
         <table className="ht-data-table">
           <thead>
             <tr className="m3e-label-md">
@@ -252,6 +252,75 @@ export function TraceTable({
             )}
           </tbody>
         </table>
+      </div>
+
+      {/* Mobile Material 3 Tonal Card List (zero horizontal scroll) */}
+      <div className="ht-mobile-trace-list" role="list" aria-label="Payments">
+        {traces.length === 0 ? (
+          <p className="ht-table-empty m3e-body-md" style={{ margin: 0 }}>
+            No payments match the current filter.
+          </p>
+        ) : (
+          traces.map((trace) => {
+            const isSelected = trace.trace_id === selectedTraceId;
+            const hopLabel = trace.root_hop
+              ? HOP_LABELS[trace.root_hop]
+              : "Pending";
+            return (
+              <button
+                key={trace.trace_id}
+                type="button"
+                role="listitem"
+                className="ht-trace-mobile-card"
+                aria-selected={isSelected}
+                onClick={() => onSelectTrace(trace.trace_id)}
+              >
+                <div className="ht-trace-mobile-row">
+                  <span className="ht-mono m3e-title-sm ht-trace-mobile-id">
+                    {trace.trace_id}
+                  </span>
+                  <span
+                    className={`${hopPillClass(trace.root_hop)} m3e-label-sm`}
+                  >
+                    {hopLabel}
+                  </span>
+                </div>
+
+                <div className="ht-trace-mobile-row m3e-body-sm">
+                  <span className="ht-cell-muted ht-tabular">
+                    {trace.merchant_id ?? "—"} ·{" "}
+                    {formatCurrency(trace.amount, trace.currency)}
+                  </span>
+                  <span className="ht-tabular ht-mono ht-cell-muted">
+                    {formatPercent(trace.verdict_confidence, 0)} ·{" "}
+                    {formatMs(trace.triage_time_ms)}
+                  </span>
+                </div>
+
+                <div className="ht-trace-mobile-pills">
+                  <span
+                    className={`${linkPillClass(trace.link_method)} m3e-label-sm`}
+                  >
+                    {LINK_LABELS[trace.link_method]}
+                  </span>
+                  {trace.has_clock_skew && (
+                    <span className="ht-pill ht-pill--warning m3e-label-sm">
+                      <md-gb-icon
+                        className="m3e-icon-filled"
+                        style={
+                          { "--md-icon-size": "13px" } as React.CSSProperties
+                        }
+                      >
+                        schedule
+                      </md-gb-icon>
+                      Drift
+                    </span>
+                  )}
+                </div>
+              </button>
+            );
+          })
+        )}
       </div>
     </md-gb-card>
   );
